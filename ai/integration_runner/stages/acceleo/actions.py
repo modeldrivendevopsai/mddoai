@@ -7,6 +7,7 @@ simpler gate (one real mode only, no generation-vs-knowledge-mode split to
 check).
 """
 from clients import acceleo_agent_client
+from integration_runner.stages.promotion import record_promotion
 
 
 def _latest_completed_acceleo_result(run) -> dict | None:
@@ -28,6 +29,7 @@ def promote_constraints(run, constraints: list[str]) -> dict:
     latest = _latest_completed_acceleo_result(run)
     if latest is None or not latest.get("validation", {}).get("valid"):
         raise ValueError("Can only promote constraints from a real, successfully validated acceleo result.")
+    before = acceleo_agent_client.get_prompt_config("generation")["learned_constraints"]
     updated = acceleo_agent_client.add_learned_constraints("generation", constraints)
-    run.record_event("constraints_promoted", "acceleo", {"constraints": constraints})
+    record_promotion(run, "acceleo", before, constraints)
     return updated

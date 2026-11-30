@@ -339,6 +339,18 @@ def test_a_manifest_entry_gets_what_its_own_call_ran_with_and_learned():
     assert second["stage"] == "atl" and second["attempt_n"] == 2 and second["valid"] is True
 
 
+def test_a_manifest_entry_says_how_its_call_ended():
+    # A result nothing checked is not a passed check, whatever the entry's own `valid` says.
+    events = _call("psm", rounds=1, attempt="attempt_1") + _call("atl", rounds=2, valid=False, attempt="attempt_1")
+    events += _call("acceleo", rounds=1, valid=True, attempt="attempt_1")
+
+    psm, atl, acceleo = annotate_manifest(
+        [_entry("psm", 1), _entry("atl", 1), _entry("acceleo", 1)], summarize(events)
+    )
+
+    assert (psm["outcome"], atl["outcome"], acceleo["outcome"]) == ("done", "invalid", "valid")
+
+
 def test_a_manifest_entry_matches_by_stage_as_well_as_attempt_number():
     events = _call("psm", rounds=9, attempt="attempt_1") + _call("atl", rounds=2, attempt="attempt_1")
 

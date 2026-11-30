@@ -163,7 +163,9 @@ def test_promote_constraints_endpoint_succeeds_for_a_real_verified_result():
         "data": {"validation": {"valid": True}},
     })
 
-    with patch.object(acceleo_agent_client, "add_learned_constraints", return_value={"learned_constraints": ["x"]}):
+    with patch.object(acceleo_agent_client, "get_prompt_config", return_value={"learned_constraints": []}), patch.object(
+        acceleo_agent_client, "add_learned_constraints", return_value={"learned_constraints": ["x"]}
+    ):
         result = promote_constraints_endpoint(PromoteConstraintsRequest(constraints=["x"]))
 
     assert result == {"learned_constraints": ["x"]}
