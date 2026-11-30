@@ -124,6 +124,15 @@ describe("firstSentence", () => {
     )
   })
 
+  it("does not end a sentence at e.g. or i.e. even when a capital word follows", () => {
+    expect(firstSentence("Name things plainly, e.g. Foo or Bar. Never use abbreviations.")).toBe("Name things plainly, e.g. Foo or Bar. …")
+    expect(firstSentence("Use one form, i.e. Camel case. Keep it that way.")).toBe("Use one form, i.e. Camel case. …")
+  })
+
+  it("still ends a sentence at etc. and vs.", () => {
+    expect(firstSentence("Avoid lists, maps, etc. Prefer records.")).toBe("Avoid lists, maps, etc. …")
+  })
+
   it("does not cut at a period that is followed by a lower case word", () => {
     expect(firstSentence("Use the v1.2 form, not the old one.")).toBe("Use the v1.2 form, not the old one.")
   })

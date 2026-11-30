@@ -3,6 +3,7 @@
 // backend/domain-type awareness, a stage panel that depends on both this
 // package and a backend-specific one adapts between the two.
 
+import type { CallEnd } from "../chartAttempt"
 import type { CorrectionItem } from "../corrections"
 
 export interface ManifestEntry {
@@ -21,6 +22,8 @@ export interface ManifestEntry {
   learned?: CorrectionItem[]
   promoted?: string[]
   mock?: boolean
+  // How that call ended: a result the validator judged, or one nothing checked.
+  outcome?: CallEnd
 }
 
 export interface AttemptArtifact {

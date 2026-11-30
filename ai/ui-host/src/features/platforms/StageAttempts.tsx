@@ -1,21 +1,8 @@
 import { useId } from 'react';
-import { AttemptChart } from 'design-system';
-import type { ChartAttempt, ChartOutcome } from 'design-system';
+import { AttemptChart, outcomeOfCall } from 'design-system';
+import type { ChartAttempt } from 'design-system';
 import { STAGE_LABELS } from 'orchestrator-types';
-import type { CallOutcome, StageCall, StageEvolution } from 'orchestrator-types';
-
-const OUTCOME_CHART: Record<CallOutcome, ChartOutcome> = {
-  valid: 'passed',
-  invalid: 'failed',
-  failed: 'error',
-  done: 'none',
-};
-
-// A call that raised is an error, unless the stage recorded an attempt for it: that is how a result
-// that failed its check ends for the stages that raise on one, and it is a failed check.
-function outcomeOf(call: StageCall): ChartOutcome {
-  return call.outcome === 'failed' && call.attempt_n !== null ? 'failed' : OUTCOME_CHART[call.outcome];
-}
+import type { StageCall, StageEvolution } from 'orchestrator-types';
 
 function chartOf(calls: StageCall[]): ChartAttempt[] {
   return calls.map((call) => ({
@@ -24,7 +11,7 @@ function chartOf(calls: StageCall[]): ChartAttempt[] {
     given: call.given,
     learned: call.learned,
     promoted: call.promoted,
-    outcome: outcomeOf(call),
+    outcome: outcomeOfCall(call.outcome, call.attempt_n !== null),
     mock: call.mock,
   }));
 }

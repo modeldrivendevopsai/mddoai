@@ -73,8 +73,40 @@ describe("AttemptsBrowser", () => {
     renderBrowser({ onLoadManifest: () => Promise.resolve([{ ...ENTRIES[0], rounds: 1, mock: true }, { ...ENTRIES[1], valid: false }]) })
 
     // The words are on the box the press target covers.
-    expect((await column(1)).parentElement?.getAttribute("title")).toBe("Draft 1 · 1 try · check passed · mock: no model called")
+    const made = (entry: ManifestEntry) => new Date(entry.timestamp).toLocaleString()
+    expect((await column(1)).parentElement?.getAttribute("title")).toBe(`Draft 1 · 1 try · check passed · mock: no model called · ${made(ENTRIES[0])}`)
     expect((await column(2)).parentElement?.getAttribute("title")).toContain("check failed")
+  })
+
+  it("says when a draft was made, on hover, as the list of attempts did", async () => {
+    renderBrowser({ onLoadManifest: () => Promise.resolve([{ ...ENTRIES[1], rounds: 2 }]) })
+
+    expect((await column(2)).parentElement?.getAttribute("title")?.endsWith(new Date(ENTRIES[1].timestamp).toLocaleString())).toBe(true)
+  })
+
+  it("draws a draft by how its call ended, so one nothing checked is neither passed nor failed", async () => {
+    const entries: ManifestEntry[] = [
+      { ...ENTRIES[0], valid: true, outcome: "done" },
+      { ...ENTRIES[1], valid: true, outcome: "valid" },
+      { ...ENTRIES[1], attempt_n: 3, valid: false, outcome: "failed" },
+    ]
+
+    const { container } = renderBrowser({ onLoadManifest: () => Promise.resolve(entries) })
+
+    await column(3)
+    const classes = Array.from(container.querySelectorAll(".mdd-attempt-chart__draft"), (d) => d.className)
+    expect(classes[0]).toContain("is-none")
+    expect(classes[1]).toContain("is-passed")
+    // A call that raised after it recorded an attempt is a failed check.
+    expect(classes[2]).toContain("is-failed")
+  })
+
+  it("falls back to whether the attempt was valid when no call says how it ended", async () => {
+    const { container } = renderBrowser({ onLoadManifest: () => Promise.resolve([ENTRIES[0], { ...ENTRIES[1], valid: false }]) })
+
+    await column(2)
+    const classes = Array.from(container.querySelectorAll(".mdd-attempt-chart__draft"), (d) => d.className)
+    expect([classes[0].includes("is-passed"), classes[1].includes("is-failed")]).toEqual([true, true])
   })
 
   it("has no text legend or sentence around the chart", async () => {
@@ -89,6 +121,21 @@ describe("AttemptsBrowser", () => {
     renderBrowser({ onLoadManifest: () => Promise.resolve([]) })
 
     expect(await screen.findByText("No drafts yet.")).toBeTruthy()
+  })
+
+  it("does not say there are no drafts while the list is still loading", async () => {
+    renderBrowser({ onLoadManifest: () => new Promise<ManifestEntry[]>(() => undefined) })
+
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(screen.queryByText("No drafts yet.")).toBeNull()
+  })
+
+  it("gives the reason, and not that there are no drafts, when the list could not be loaded", async () => {
+    renderBrowser({ onLoadManifest: () => Promise.reject(new Error("The journal is down")) })
+
+    expect(await screen.findByText("The journal is down")).toBeTruthy()
+    expect(screen.queryByText("No drafts yet.")).toBeNull()
   })
 
   it("opens the rules behind a chip in a dialog, only those of that chip", async () => {

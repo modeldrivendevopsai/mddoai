@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { AttemptChart } from "./AttemptChart"
 import type { ChartAttempt } from "./AttemptChart"
 
@@ -33,11 +33,20 @@ describe("AttemptChart: the row", () => {
     expect(drafts(container).map(triesOf)).toEqual(["7", "4", "1"])
   })
 
-  it("joins the boxes with an arrow each, and none after the last", () => {
+  it("draws the arrow into each box after the first, and none after the last", () => {
     const { container } = render(<AttemptChart attempts={[attempt(), attempt({ number: 2 }), attempt({ number: 3 })]} />)
 
-    expect(links(container)).toHaveLength(2)
     expect(container.querySelectorAll(".mdd-attempt-chart__head")).toHaveLength(2)
+    expect(container.querySelector(".mdd-attempt-chart__row")?.lastElementChild?.querySelector(".mdd-attempt-chart__draft")).not.toBeNull()
+  })
+
+  it("keeps the room of an arrow before the first box, empty, so its box lines up with the ones after an arrow", () => {
+    const { container } = render(<AttemptChart attempts={[attempt(), attempt({ number: 2 })]} />)
+
+    const [before] = links(container)
+    expect(before.children).toHaveLength(0)
+    expect(before.getAttribute("aria-hidden")).toBe("true")
+    expect(before.nextElementSibling).toBe(drafts(container)[0])
   })
 
   it("draws no draft number and no sentence: the row is boxes, arrows and chips", () => {
@@ -98,8 +107,8 @@ describe("AttemptChart: the chips", () => {
     const { container } = render(<AttemptChart attempts={STORY.concat(attempt({ number: 3, rounds: 1 }))} />)
 
     const onArrows = links(container).map((l) => l.querySelector(".mdd-attempt-chart__chip")?.textContent ?? null)
-    expect(onArrows).toEqual(["1", null])
-    expect(links(container)[0].querySelector(".lucide-user")).not.toBeNull()
+    expect(onArrows).toEqual([null, "1", null])
+    expect(links(container)[1].querySelector(".lucide-user")).not.toBeNull()
   })
 
   it("puts an arrow with a chip before the first draft when a person typed something before it", () => {
@@ -224,7 +233,7 @@ describe("AttemptChart: the dialog", () => {
     expect(screen.getByRole("dialog")).toBeTruthy()
   })
 
-  it("is drawn outside the row, which scrolls sideways", () => {
+  it("is drawn outside the row of drafts", () => {
     const { container } = render(<AttemptChart attempts={STORY} />)
     fireEvent.click(screen.getByRole("button", { name: /^3 learned/ }))
 
@@ -232,58 +241,100 @@ describe("AttemptChart: the dialog", () => {
   })
 })
 
-describe("AttemptChart: a row wider than its space", () => {
-  // jsdom lays nothing out, so the test says how wide the row's content is.
-  const CONTENT_WIDTH = 900
-  beforeEach(() => {
-    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => CONTENT_WIDTH })
-  })
-  afterEach(() => {
-    Reflect.deleteProperty(HTMLElement.prototype, "scrollWidth")
-  })
+describe("AttemptChart: many drafts", () => {
+  const MANY = Array.from({ length: 10 }, (_, i) => attempt({ number: i + 1, rounds: 10 - i }))
 
-  const rowOf = (root: HTMLElement) => root.querySelector(".mdd-attempt-chart__row") as HTMLElement
+  it("puts each draft with the arrow into it in one step, so a line break never parts them", () => {
+    const { container } = render(<AttemptChart attempts={MANY} />)
 
-  it("opens at its newest end", () => {
-    const { container } = render(<AttemptChart attempts={STORY} />)
-
-    expect(rowOf(container).scrollLeft).toBe(CONTENT_WIDTH)
+    const steps = Array.from(container.querySelectorAll<HTMLElement>(".mdd-attempt-chart__step"))
+    expect(steps).toHaveLength(10)
+    steps.forEach((step) => {
+      expect(step.querySelectorAll(".mdd-attempt-chart__link")).toHaveLength(1)
+      expect(step.querySelectorAll(".mdd-attempt-chart__draft")).toHaveLength(1)
+    })
   })
 
-  it("goes back to the newest end when a draft is added", () => {
-    const { container, rerender } = render(<AttemptChart attempts={STORY} />)
-    rowOf(container).scrollLeft = 100
+  it("keeps the arrow of rules waiting after the last draft in that draft's step", () => {
+    const { container } = render(<AttemptChart attempts={MANY} waiting={[rule("next time", false)]} />)
 
-    rerender(<AttemptChart attempts={STORY.concat(attempt({ number: 3 }))} />)
+    const steps = Array.from(container.querySelectorAll<HTMLElement>(".mdd-attempt-chart__step"))
+    expect(steps.map((step) => step.querySelectorAll(".mdd-attempt-chart__link.is-waiting").length)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+  })
+})
 
-    expect(rowOf(container).scrollLeft).toBe(CONTENT_WIDTH)
+describe("AttemptChart: where a rule came from decides how it is counted", () => {
+  // A call that never ended hands the fixes it learned to the next one, with what a person typed.
+  const HANDED_OVER: ChartAttempt[] = [
+    attempt({ number: 1, rounds: 3, outcome: "failed" }),
+    attempt({ number: 2, rounds: 2, given: [rule("never use def", false), rule("Fix: from a call that never ended", true)], learned: [rule("Fix: d")] }),
+  ]
+
+  it("counts only what a person typed as typed, on the arrow and in words", () => {
+    const { container } = render(<AttemptChart attempts={HANDED_OVER} />)
+
+    expect(links(container)[1].querySelector(".mdd-attempt-chart__chip")?.textContent).toBe("1")
+    expect(drafts(container)[1].getAttribute("title")).toContain("1 typed by a person")
   })
 
-  it("goes back to the newest end when a rule starts waiting", () => {
-    const { container, rerender } = render(<AttemptChart attempts={STORY} />)
-    rowOf(container).scrollLeft = 100
+  it("counts a fix handed over with the fixes the draft learned", () => {
+    const { container } = render(<AttemptChart attempts={HANDED_OVER} />)
 
-    rerender(<AttemptChart attempts={STORY} waiting={[rule("next time", false)]} />)
-
-    expect(rowOf(container).scrollLeft).toBe(CONTENT_WIDTH)
+    expect(drafts(container)[1].querySelector(".mdd-attempt-chart__chip.is-learned")?.textContent).toBe("2")
+    fireEvent.click(screen.getByRole("button", { name: /^2 learned/ }))
+    expect(within(screen.getByRole("dialog")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Fix: from a call that never ended"),
+      expect.stringContaining("Fix: d"),
+    ])
   })
 
-  it("stays where the person scrolled it when nothing is added, as when a draft is selected", () => {
-    const onSelect = vi.fn()
-    const { container, rerender } = render(<AttemptChart attempts={STORY} onSelect={onSelect} />)
-    rowOf(container).scrollLeft = 100
+  it("lists only what a person typed in the dialog of the arrow", () => {
+    const { container } = render(<AttemptChart attempts={HANDED_OVER} />)
 
-    rerender(<AttemptChart attempts={[...STORY]} selected={0} onSelect={onSelect} />)
+    fireEvent.click(links(container)[1].querySelector("button") as HTMLElement)
 
-    expect(rowOf(container).scrollLeft).toBe(100)
+    const lines = within(screen.getByRole("dialog")).getAllByRole("listitem")
+    expect(lines).toHaveLength(1)
+    expect(lines[0].textContent).toContain("never use def")
   })
 
-  it("opens at its newest end when the drafts arrive after the chart", () => {
-    const { container, rerender } = render(<AttemptChart attempts={[]} />)
+  it("waits for a draft only with what a person typed, not with fixes a running call has learned", () => {
+    const learnedOnly = render(<AttemptChart attempts={[]} waiting={[rule("Fix: learned while it ran", true)]} />)
+    expect(learnedOnly.container.firstChild).toBeNull()
+    cleanup()
 
-    rerender(<AttemptChart attempts={STORY} />)
+    const { container } = render(<AttemptChart attempts={[attempt()]} waiting={[rule("Fix: z", true), rule("typed", false)]} />)
+    expect(container.querySelector(".mdd-attempt-chart__link.is-waiting .mdd-attempt-chart__chip")?.textContent).toBe("1")
+  })
 
-    expect(rowOf(container).scrollLeft).toBe(CONTENT_WIDTH)
+  it("marks a rule permanent in every draft that has it, not only the draft it was made permanent after", () => {
+    const { container } = render(
+      <AttemptChart
+        attempts={[
+          attempt({ number: 1, learned: [rule("Fix: keep me")] }),
+          attempt({ number: 2, promoted: ["Fix: keep me"] }),
+        ]}
+      />,
+    )
+
+    fireEvent.click(drafts(container)[0].querySelector(".mdd-attempt-chart__chip.is-learned") as HTMLElement)
+
+    expect(within(screen.getByRole("dialog")).getByText("Permanent: used in every draft")).toBeTruthy()
+  })
+})
+
+describe("AttemptChart: when a draft was made", () => {
+  it("says it on hover, after the check", () => {
+    const at = "2026-11-30T14:05:00Z"
+    const { container } = render(<AttemptChart attempts={[attempt({ at })]} />)
+
+    expect(drafts(container)[0].getAttribute("title")).toBe(`Draft 1 · 5 tries · check passed · ${new Date(at).toLocaleString()}`)
+  })
+
+  it("says nothing of it when the date cannot be read", () => {
+    const { container } = render(<AttemptChart attempts={[attempt({ at: "not a date" })]} />)
+
+    expect(drafts(container)[0].getAttribute("title")).toBe("Draft 1 · 5 tries · check passed")
   })
 })
 

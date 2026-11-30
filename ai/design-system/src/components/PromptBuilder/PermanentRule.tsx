@@ -8,9 +8,10 @@ const CLOSED_LINES = 2
 
 // What a folded line shows of a rule: its first sentence, with "…" when more follows, so
 // the line reads as a title and not as text cut off mid-word. A sentence ends at . ! or ?
-// followed by a capital, so "e.g. `def`" does not end one.
+// followed by a capital, so "e.g. `def`" does not end one. "e.g." and "i.e." are skipped too,
+// since a capital word often follows them within the same sentence.
 export function firstSentence(rule: string): string {
-  const end = rule.search(/[.!?](?=\s+[A-Z])/)
+  const end = rule.search(/(?<!\b(?:e\.g|i\.e))[.!?](?=\s+[A-Z])/)
   if (end === -1) return rule
   const sentence = rule.slice(0, end + 1)
   return sentence.length < rule.trimEnd().length ? `${sentence} …` : sentence

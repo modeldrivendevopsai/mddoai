@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { describe as wordsOf, dialogOf } from "./chartAttempt"
+import { describe as wordsOf, dialogOf, learnedOf, outcomeOfCall, typedOf } from "./chartAttempt"
 import type { ChartAttempt } from "./chartAttempt"
 
 const attempt = (over: Partial<ChartAttempt> = {}): ChartAttempt => ({ number: 1, rounds: 3, outcome: "passed", ...over })
@@ -37,11 +37,18 @@ describe("dialogOf", () => {
     expect(dialogOf({ kind: "given", index: 0 }, [attempt({ number: null, given: [{ text: "x" }] })], [])?.title).toBe("Rules typed before this draft")
   })
 
-  it("marks only the rules of the draft that a person made permanent after it", () => {
+  it("marks a rule a person made permanent after any draft, in the dialog of every draft that listed it", () => {
     const dialog = dialogOf({ kind: "given", index: 1 }, drafts, [])
 
     expect(dialog?.items).toEqual([{ text: "typed", learned: false, permanent: true }])
-    expect(dialogOf({ kind: "learned", index: 0 }, drafts, [])?.items).toEqual([{ text: "Fix: one", learned: true, permanent: false }])
+    // Draft 2's own list was made permanent after draft 2, and draft 1 learned the same fix.
+    expect(dialogOf({ kind: "learned", index: 0 }, drafts, [])?.items).toEqual([{ text: "Fix: one", learned: true, permanent: true }])
+  })
+
+  it("marks nothing when no draft has a rule made permanent after it", () => {
+    const plain = [attempt({ number: 1, learned: [{ text: "Fix: one", learned: true }] }), attempt({ number: 2 })]
+
+    expect(dialogOf({ kind: "learned", index: 0 }, plain, [])?.items).toEqual([{ text: "Fix: one", learned: true, permanent: false }])
   })
 
   it("lists what was made permanent with where each rule came from, found among the stage's rules, and typed for one nobody listed", () => {
@@ -54,9 +61,39 @@ describe("dialogOf", () => {
     ])
   })
 
-  it("passes the waiting rules through as they are", () => {
+  it("lists the waiting rules a person typed, as they are, and not fixes a call learned", () => {
     const waiting = [{ text: "next", learned: false }]
 
-    expect(dialogOf({ kind: "waiting" }, [], waiting)?.items).toBe(waiting)
+    expect(dialogOf({ kind: "waiting" }, [], waiting)?.items).toEqual(waiting)
+    expect(dialogOf({ kind: "waiting" }, [], [...waiting, { text: "Fix: z", learned: true }])?.items).toEqual(waiting)
+  })
+})
+
+describe("outcomeOfCall", () => {
+  it("draws a result the validator judged as a passed or failed check, and one nothing checked as not checked", () => {
+    expect(outcomeOfCall("valid", true)).toBe("passed")
+    expect(outcomeOfCall("invalid", true)).toBe("failed")
+    expect(outcomeOfCall("done", true)).toBe("none")
+  })
+
+  it("draws a call that raised as an error, unless an attempt was recorded for it, which makes it a failed check", () => {
+    expect(outcomeOfCall("failed", false)).toBe("error")
+    expect(outcomeOfCall("failed", true)).toBe("failed")
+  })
+})
+
+describe("typedOf and learnedOf", () => {
+  const person = { text: "typed", learned: false }
+  const handedOver = { text: "Fix: handed over", learned: true }
+  const own = { text: "Fix: own", learned: true }
+
+  it("count as typed only what a person typed, wherever the rule was handed over", () => {
+    expect(typedOf([person, handedOver])).toEqual([person])
+    expect(typedOf(undefined)).toEqual([])
+  })
+
+  it("count as learned the draft's own fixes, after any a call that never ended taught before it", () => {
+    expect(learnedOf(attempt({ given: [person, handedOver], learned: [own] }))).toEqual([handedOver, own])
+    expect(learnedOf(attempt())).toEqual([])
   })
 })

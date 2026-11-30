@@ -20,6 +20,27 @@ export interface ChartAttempt {
   promoted?: string[];
   outcome: ChartOutcome;
   mock?: boolean;
+  // When the draft was made, as a date string the browser can read. Said on hover.
+  at?: string;
+}
+
+/** How a stage's call ended, as the stages report it: the words the chart's marks come from. */
+export type CallEnd = 'valid' | 'invalid' | 'failed' | 'done';
+
+const OUTCOME_OF_END: Record<CallEnd, ChartOutcome> = {
+  valid: 'passed',
+  invalid: 'failed',
+  failed: 'error',
+  done: 'none',
+};
+
+/**
+ * The mark a call ends with. A call that raised is an error, unless the stage recorded an
+ * attempt for it: that is how a result that failed its check ends for the stages that raise on
+ * one, and it is a failed check.
+ */
+export function outcomeOfCall(end: CallEnd, hasAttempt: boolean): ChartOutcome {
+  return end === 'failed' && hasAttempt ? 'failed' : OUTCOME_OF_END[end];
 }
 
 export const CHECK_WORDS: Record<ChartOutcome, string> = {
@@ -38,15 +59,36 @@ export const learnedWords = (n: number) => `${n} learned from ${n === 1 ? 'a fai
 export const typedWords = (n: number) => `${n} typed by a person`;
 export const permanentWords = (n: number) => `${n} made permanent`;
 
+/** The rules a person typed. A rule a failed check taught is not one, wherever it was handed over. */
+export const typedOf = (items: CorrectionItem[] = []): CorrectionItem[] => items.filter((item) => !item.learned);
+
+/**
+ * The fixes a draft shows: the ones its own failed checks taught it, and the ones a call that
+ * never ended taught before it, which the draft was handed with the rules typed for it.
+ */
+export const learnedOf = (a: ChartAttempt): CorrectionItem[] => [
+  ...(a.given ?? []).filter((item) => item.learned),
+  ...(a.learned ?? []),
+];
+
+function madeAt(at: string | undefined): string | null {
+  const date = at ? new Date(at) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : null;
+}
+
 /** What a draft says in words: the numbers its box draws. */
 export function describe(a: ChartAttempt): string {
+  const typed = typedOf(a.given).length;
+  const learned = learnedOf(a).length;
   const parts = [a.number === null ? 'Draft' : `Draft ${a.number}`];
   if (a.rounds !== null) parts.push(count(a.rounds, 'try', 'tries'));
-  if (a.given?.length) parts.push(typedWords(a.given.length));
-  if (a.learned?.length) parts.push(learnedWords(a.learned.length));
+  if (typed) parts.push(typedWords(typed));
+  if (learned) parts.push(learnedWords(learned));
   if (a.promoted?.length) parts.push(permanentWords(a.promoted.length));
   parts.push(CHECK_WORDS[a.outcome]);
   if (a.mock) parts.push(MOCK_WORDS);
+  const when = madeAt(a.at);
+  if (when) parts.push(when);
   return parts.join(' · ');
 }
 
@@ -70,12 +112,13 @@ export function dialogOf(open: Open, attempts: ChartAttempt[], waiting: Correcti
     return {
       title: `${prefix}Rules typed since the last draft`,
       note: 'No draft has started with these yet.',
-      items: waiting,
+      items: typedOf(waiting),
     };
   }
   const attempt = attempts[open.index];
   if (!attempt) return null;
-  const made = new Set(attempt.promoted ?? []);
+  // A rule is marked when a person made it permanent after any draft, not only the one opened.
+  const made = new Set(attempts.flatMap((a) => a.promoted ?? []));
   const mark = (items: CorrectionItem[] = []) => items.map((item) => ({ ...item, permanent: made.has(item.text) }));
   if (open.kind === 'permanent') {
     const learned = learnedTexts(attempts, waiting);
@@ -89,12 +132,12 @@ export function dialogOf(open: Open, attempts: ChartAttempt[], waiting: Correcti
     return {
       title: `${prefix}Fixes learned in ${draftWords(attempt.number)}`,
       note: 'Failed checks taught the draft these while it ran. Later drafts start with them.',
-      items: mark(attempt.learned),
+      items: mark(learnedOf(attempt)),
     };
   }
   return {
     title: `${prefix}Rules typed before ${draftWords(attempt.number)}`,
     note: 'A person typed these after the previous draft ended. The draft started with them.',
-    items: mark(attempt.given),
+    items: mark(typedOf(attempt.given)),
   };
 }

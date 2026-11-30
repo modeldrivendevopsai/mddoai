@@ -1,11 +1,13 @@
 .mdd-attempt-chart {
   /* Sizes of the drawing. A box is wide enough for a two-digit number of tries, a chip with a
      two-digit count and the mark (measured), and every box is that wide so the row reads as
-     equal steps. It grows only for a bigger number. The arrow between two boxes is as short
-     as it can be while its head and a chip still read (engineering guesses). */
+     equal steps. It grows only for a bigger number. The arrow into a box is as long as its head
+     and a one-digit chip need, and every arrow is that long so that the boxes of a line that
+     wraps line up with the ones above (measured). The gap between lines is an engineering guess. */
   --draft-width: 8.5rem;
   --draft-height: 2.25rem;
-  --link-min: 1.25rem;
+  --link-width: 4rem;
+  --line-gap: var(--space-3);
   --stub-weight: 2px;
   --head-size: 0.4375rem;
   --hair: 2px; /* the smallest gap between two things */
@@ -16,14 +18,24 @@
   color: var(--neutral-800);
 }
 
-/* Room around the row for the outline of a selected or focused box, which an
-   overflow-x container would otherwise cut. */
+/* The drafts, oldest first, onto a new line when the space is full. A space too narrow for a single
+   draft scrolls sideways instead of cutting it. Room around the row for the outline of a selected
+   or focused box. */
 .mdd-attempt-chart__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--line-gap) 0;
   min-width: 0;
   padding: var(--space-1);
   overflow-x: auto;
+}
+
+/* A draft with the arrow into it: the part of the row that moves to the next line as one. */
+.mdd-attempt-chart__step {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
 }
 
 /* A draft: green when its check passed, red when it failed, amber when it stopped on an error,
@@ -157,17 +169,17 @@
   outline-offset: 1px;
 }
 
-/* The arrow from one draft to the next. A chip on it sits on the line and hides it where it is. */
+/* The arrow into a draft. A chip on it sits on the line and hides it where it is. */
 .mdd-attempt-chart__link {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  min-width: var(--link-min);
+  min-width: var(--link-width);
   color: var(--neutral-600);
 }
 .mdd-attempt-chart__stub {
   flex: 1 1 0;
-  min-width: var(--space-2);
+  min-width: var(--space-1);
   height: 0;
   border-top: var(--stub-weight) solid currentColor;
 }
@@ -183,6 +195,5 @@
 }
 /* Rules typed since the last draft: a dashed arrow with no head, since no draft has them yet. */
 .mdd-attempt-chart__link.is-waiting .mdd-attempt-chart__stub {
-  flex: 0 0 var(--link-min);
   border-top-style: dashed;
 }

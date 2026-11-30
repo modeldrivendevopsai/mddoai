@@ -66,14 +66,15 @@ together, not this package itself.
 
 ## Drafts and rules
 
-`AttemptsBrowser` draws a stage's drafts with `AttemptChart`: one row, oldest on the left. A draft is a
-box, green when its check passed and red when it failed, with its tries, a chip with the number of fixes
-it learned from its own failed checks (a wrench), and a tick or a cross. An arrow joins each draft to the
-next, and a rule a person typed between two drafts sits on that arrow as a person icon with its number.
-Rules a person made permanent after a draft show as an infinity chip on it, and rules typed since the last
-draft hang off a dashed arrow after the last box. Every box is the same size, and the row has no legend or
-sentence: each number, mark and chip has its words on hover. A row too wide for its space scrolls sideways.
-It opens at the newest draft, and goes back there when a draft or a waiting rule is added or removed.
+`AttemptsBrowser` draws a stage's drafts with `AttemptChart`: oldest first, left to right, onto a new line
+when the space is full. A draft is a box, green when its check passed and red when it failed, with its
+tries, a chip with the number of fixes it learned from its own failed checks (a wrench), and a tick or a
+cross. An arrow joins each draft to the next, and a rule a person typed between two drafts sits on that
+arrow as a person icon with its number. Rules a person made permanent after a draft show as an infinity
+chip on it, and rules typed since the last draft hang off a dashed arrow after the last box. Every box
+is the same size, and the arrow into a draft always stays on that draft's line, so the boxes line up in
+columns however many lines there are. The chart has no legend or sentence: each number, mark and chip
+has its words on hover, and a draft's hover also says when it was made, where that is known.
 
 Pressing a chip opens `RulesDialog` (built on the generic `Dialog`): the rules behind that number as a
 numbered list, each saying in words where it came from, with a Copy button that puts the numbered list on

@@ -387,14 +387,15 @@ export interface LearnedConstraintsUpdate {
 
 // One entry of a run's manifest: every attempt recorded for the run, across every
 // stage, not just psm's. The rest is what the run's events say about the call
-// that made the attempt (see AttemptEvolution), left out for an attempt whose
-// call did not say.
+// that made the attempt (see AttemptEvolution), and how that call ended, left out
+// for an attempt whose call did not say.
 export interface ManifestEntry extends Partial<AttemptEvolution> {
   run_id: string
   stage: StageId
   attempt_n: number
   valid: boolean
   timestamp: string
+  outcome?: CallOutcome
 }
 
 export interface AttemptArtifact {

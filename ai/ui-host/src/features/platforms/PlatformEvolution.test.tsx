@@ -92,7 +92,7 @@ describe("PlatformEvolution", () => {
     const atl = await screen.findByRole("region", { name: "ATL" })
     expect(tries(atl)).toEqual(["7", "5", "1"])
     // An arrow joins each draft to the next.
-    expect(atl.querySelectorAll(".mdd-attempt-chart__link")).toHaveLength(2)
+    expect(atl.querySelectorAll(".mdd-attempt-chart__head")).toHaveLength(2)
   })
 
   it("colours each box by whether its check passed", async () => {
@@ -127,7 +127,7 @@ describe("PlatformEvolution", () => {
     const atl = await screen.findByRole("region", { name: "ATL" })
     // Draft 1 learned 2, draft 2 learned 1, draft 3 learned none; a person typed one rule before draft 2.
     expect(boxes(atl).map((box) => box.querySelector(".mdd-attempt-chart__chip.is-learned")?.textContent ?? null)).toEqual(["2", "1", null])
-    expect(Array.from(atl.querySelectorAll(".mdd-attempt-chart__link"), (link) => link.querySelector(".mdd-attempt-chart__chip")?.textContent ?? null)).toEqual(["1", null])
+    expect(Array.from(atl.querySelectorAll(".mdd-attempt-chart__link"), (link) => link.querySelector(".mdd-attempt-chart__chip")?.textContent ?? null)).toEqual([null, "1", null])
   })
 
   it("opens a numbered list of the rules behind a chip in a dialog, and closes it again", async () => {
@@ -152,8 +152,8 @@ describe("PlatformEvolution", () => {
 
     const dialog = screen.getByRole("dialog", { name: "ATL · Rules typed before draft 2" })
     expect(within(dialog).getByText("Name the root rule Main")).toBeTruthy()
-    // Draft 3's person made it permanent after that draft, which the dialog of draft 3 shows, not this one.
-    expect(within(dialog).queryByText("Permanent: used in every draft")).toBeNull()
+    // A person made this rule permanent after draft 3, so it is permanent now, whichever draft listed it.
+    expect(within(dialog).getByText("Permanent: used in every draft")).toBeTruthy()
   })
 
   it("marks a rule a person made permanent, on a chip of the draft it was made after", async () => {
