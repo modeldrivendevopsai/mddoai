@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { AttemptChart } from "../AttemptChart"
 import type { ChartAttempt } from "../AttemptChart"
+import { outcomeOfCall } from "../chartAttempt"
 import { AttemptDetail } from "./AttemptDetail"
 import type { AttemptDetailData, AttemptsBrowserProps, ManifestEntry } from "./types"
 
@@ -21,6 +22,8 @@ export function AttemptsBrowser({
   onRestoreConfigFromAttempt,
 }: AttemptsBrowserProps) {
   const [entries, setEntries] = useState<ManifestEntry[]>([])
+  // Whether the list of this stage has come back at least once.
+  const [loaded, setLoaded] = useState(false)
   const [selectedAttemptN, setSelectedAttemptN] = useState<number | null>(null)
   const [detail, setDetail] = useState<AttemptDetailData | null>(null)
   // Why the list of drafts could not be loaded, and why the files of the open draft could not. They
@@ -35,6 +38,7 @@ export function AttemptsBrowser({
   useEffect(() => {
     scopeRef.current = scope
     setEntries([])
+    setLoaded(false)
     setSelectedAttemptN(null)
     setDetail(null)
     setListError(null)
@@ -47,6 +51,7 @@ export function AttemptsBrowser({
       .then((all) => {
         if (cancelled) return
         setEntries(all.filter((entry) => entry.stage === stage))
+        setLoaded(true)
         setListError(null)
       })
       .catch((e) => {
@@ -97,8 +102,11 @@ export function AttemptsBrowser({
     given: entry.given,
     learned: entry.learned,
     promoted: entry.promoted,
-    outcome: entry.valid ? "passed" : "failed",
+    // What the call that made the draft ended with, which is not always a check: a draft nothing
+    // checked is neither passed nor failed. An entry no call claims only says whether it was valid.
+    outcome: entry.outcome ? outcomeOfCall(entry.outcome, true) : entry.valid ? "passed" : "failed",
     mock: entry.mock,
+    at: entry.timestamp,
   }))
   const selectedIndex = ordered.findIndex((entry) => entry.attempt_n === selectedAttemptN)
 
@@ -121,9 +129,13 @@ export function AttemptsBrowser({
         <p style={{ fontFamily: "var(--font-sans)", fontSize: "var(--text-xs)", color: "var(--danger-text)", margin: 0 }}>{error}</p>
       )}
       {entries.length === 0 ? (
-        <p style={{ fontFamily: "var(--font-sans)", fontSize: "var(--text-xs)", color: "var(--text-muted)", margin: 0 }}>
-          No drafts yet.
-        </p>
+        // Said only once the list has come back empty, not while it loads or when it could not be loaded.
+        loaded &&
+        !listError && (
+          <p style={{ fontFamily: "var(--font-sans)", fontSize: "var(--text-xs)", color: "var(--text-muted)", margin: 0 }}>
+            No drafts yet.
+          </p>
+        )
       ) : (
         <AttemptChart attempts={attempts} selected={selectedIndex === -1 ? null : selectedIndex} onSelect={(index) => select(ordered[index].attempt_n)} />
       )}

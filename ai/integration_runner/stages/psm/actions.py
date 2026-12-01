@@ -21,6 +21,7 @@ human-confirmed action layered on top, not a change to that shared
 mechanism's own behavior.
 """
 from clients import psm_agent_client
+from integration_runner.stages.promotion import record_promotion
 
 
 def _latest_completed_psm_result(run) -> dict | None:
@@ -45,6 +46,7 @@ def promote_constraints(run, constraints: list[str]) -> dict:
         raise ValueError(
             "Can only promote constraints from a real, successfully validated generation result."
         )
+    before = psm_agent_client.get_prompt_config("generation")["learned_constraints"]
     updated = psm_agent_client.add_learned_constraints("generation", constraints)
-    run.record_event("constraints_promoted", "psm", {"constraints": constraints})
+    record_promotion(run, "psm", before, constraints)
     return updated

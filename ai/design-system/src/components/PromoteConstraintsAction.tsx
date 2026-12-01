@@ -51,10 +51,20 @@ export function PromoteConstraintsAction({ initialConstraintsBlock, onPromote }:
   // rapid double-click submitting the same constraints twice before the
   // first request's own await resolves and clears the draft.
   const [promoting, setPromoting] = useState(false)
+  // Why the last try did not save, so the person can read it and press the button again.
+  const [failure, setFailure] = useState<string | null>(null)
 
   if (draft === null) {
     return (
-      <Button variant="secondary" size="sm" icon="Infinity" onClick={() => setDraft(initialConstraintsBlock)}>
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="Infinity"
+        onClick={() => {
+          setFailure(null)
+          setDraft(initialConstraintsBlock)
+        }}
+      >
         Make permanent
       </Button>
     )
@@ -63,9 +73,13 @@ export function PromoteConstraintsAction({ initialConstraintsBlock, onPromote }:
   const confirm = async () => {
     const constraints = parseConstraintsBlock(draft)
     setPromoting(true)
+    setFailure(null)
     try {
       if (constraints.length > 0) await onPromote(constraints)
       setDraft(null)
+    } catch (e) {
+      // The box stays open with what the person wrote, so nothing typed is lost.
+      setFailure(e instanceof Error ? e.message : "Could not make these permanent.")
     } finally {
       setPromoting(false)
     }
@@ -89,6 +103,11 @@ export function PromoteConstraintsAction({ initialConstraintsBlock, onPromote }:
           Cancel
         </Button>
       </div>
+      {failure && (
+        <p role="alert" style={{ margin: 0, fontFamily: "var(--font-sans)", fontSize: "var(--text-xs)", color: "var(--danger-text)" }}>
+          {failure}
+        </p>
+      )}
     </div>
   )
 }

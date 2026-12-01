@@ -12,6 +12,11 @@ from integration_runner import pipeline
 from integration_runner.stages.psm.actions import promote_constraints
 
 
+def _permanent_rules(rules):
+    """The rules psm_agent already has permanently, which promote_constraints reads before it adds."""
+    return patch.object(psm_agent_client, "get_prompt_config", return_value={"learned_constraints": rules})
+
+
 def _generation_completed_event(valid=True):
     return {
         "type": "call_completed",
@@ -29,7 +34,9 @@ def test_promote_constraints_calls_the_real_client():
     run.current_stage_index = pipeline.STAGES.index("psm")
     run.event_log.events.append(_generation_completed_event())
 
-    with patch.object(psm_agent_client, "add_learned_constraints", return_value={"learned_constraints": ["x"]}) as mock_add:
+    with _permanent_rules([]), patch.object(
+        psm_agent_client, "add_learned_constraints", return_value={"learned_constraints": ["x"]}
+    ) as mock_add:
         result = promote_constraints(run, ["Use camelCase"])
 
     mock_add.assert_called_once_with("generation", ["Use camelCase"])
@@ -41,7 +48,7 @@ def test_promote_constraints_records_a_real_event():
     run.current_stage_index = pipeline.STAGES.index("psm")
     run.event_log.events.append(_generation_completed_event())
 
-    with patch.object(psm_agent_client, "add_learned_constraints", return_value={}):
+    with _permanent_rules([]), patch.object(psm_agent_client, "add_learned_constraints", return_value={}):
         promote_constraints(run, ["Use camelCase"])
 
     promoted_events = [e for e in run.events if e["type"] == "constraints_promoted"]
@@ -95,7 +102,30 @@ def test_promote_constraints_uses_the_latest_completed_result_not_an_earlier_one
     run.event_log.events.append(_generation_completed_event(valid=False))
     run.event_log.events.append(_generation_completed_event(valid=True))
 
-    with patch.object(psm_agent_client, "add_learned_constraints", return_value={}) as mock_add:
+    with _permanent_rules([]), patch.object(psm_agent_client, "add_learned_constraints", return_value={}) as mock_add:
         promote_constraints(run, ["x"])
 
     mock_add.assert_called_once_with("generation", ["x"])
+
+
+def test_promote_constraints_records_only_the_rules_that_were_new():
+    run = pipeline.IntegrationRun()
+    run.current_stage_index = pipeline.STAGES.index("psm")
+    run.event_log.events.append(_generation_completed_event())
+
+    with _permanent_rules(["old one", "old two"]), patch.object(psm_agent_client, "add_learned_constraints", return_value={}):
+        promote_constraints(run, ["old one", "new one", "old two", "new one"])
+
+    promoted_events = [e for e in run.events if e["type"] == "constraints_promoted"]
+    assert [e["data"]["constraints"] for e in promoted_events] == [["new one"]]
+
+
+def test_promote_constraints_records_nothing_when_every_rule_was_already_permanent():
+    run = pipeline.IntegrationRun()
+    run.current_stage_index = pipeline.STAGES.index("psm")
+    run.event_log.events.append(_generation_completed_event())
+
+    with _permanent_rules(["old one"]), patch.object(psm_agent_client, "add_learned_constraints", return_value={}):
+        promote_constraints(run, ["old one"])
+
+    assert [e for e in run.events if e["type"] == "constraints_promoted"] == []

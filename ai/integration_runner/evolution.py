@@ -47,7 +47,7 @@ ATTEMPT_STAGES = ("pim", "psm", "atl", "acceleo", "generation")
 
 # What a call carries that a recorded attempt of the same stage shows beside its
 # own facts.
-_ATTEMPT_FIELDS = ("rounds", "ran_with", "given", "learned", "promoted", "mock")
+_ATTEMPT_FIELDS = ("rounds", "ran_with", "given", "learned", "promoted", "mock", "outcome")
 
 
 def _data_of(event: dict) -> dict:

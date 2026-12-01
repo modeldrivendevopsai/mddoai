@@ -91,6 +91,7 @@ stages/__init__.py ──imports──> stages/<stage>/
 stages/pim/, atl/, acceleo/ (agent.py)
     ──imports──> clients.validator_agent_client, stages/_validation.py
 stages/psm/ (agent.py, actions.py) ──imports──> clients.psm_agent_client, stages/_validation.py
+stages/psm/, atl/, acceleo/ (actions.py) ──imports──> their agent client, stages/promotion.py   (what a promote records)
 stages/generation/ (agent.py) ──imports──> clients.execution_agent_client, atl_source.py
 stages/docs/ (agent.py, actions.py) ──imports──> clients.retrieval_client
 stages/serialization/ (agent.py) ──imports──> clients.serialization_agent_client
@@ -500,7 +501,7 @@ any one run), and `promote_constraints`, which IS run-aware.
 | `DELETE /psm/prompt-config/{name}/learned-constraints` | Proxies removing one. |
 | `PUT /psm/prompt-config/{name}/learned-constraints/reorder` | Proxies persisting a human reordering of the list - rejects anything but a permutation of the current set. |
 | `GET /psm/available-files` | Proxies the real-file picker for a "file" attachment. |
-| `POST /psm/promote-constraints` | Promotes the current run's own latest, real, successfully-validated psm result's corrections into `psm_agent`'s permanent config — see `stages/psm/actions.py`'s own docstring for the exact gate. `400` when there's no verified result to promote from; `409` if busy. |
+| `POST /psm/promote-constraints` | Promotes the current run's own latest, real, successfully-validated psm result's corrections into `psm_agent`'s permanent config — see `stages/psm/actions.py`'s own docstring for the exact gate. `400` when there's no verified result to promote from; `409` if busy. The run records only the rules that were not already permanent, and records nothing when every one was. |
 
 See [`ai/psm_agent`](../psm_agent)'s own README for what each proxied endpoint actually does —
 this router adds no logic beyond the HTTP call itself.
@@ -509,7 +510,7 @@ this router adds no logic beyond the HTTP call itself.
 
 | Endpoint | Notes |
 |---|---|
-| `GET /runs/{run_id}/manifest` | The flat `manifest.json` [Persisted validation attempts](#persisted-validation-attempts) already describes, over HTTP, each entry with what the run's events say about the call that made it (`rounds`, `ran_with`, `given`, `learned`, `promoted`, `mock`), left out for an attempt whose call did not say. `404` for an unknown `run_id`. |
+| `GET /runs/{run_id}/manifest` | The flat `manifest.json` [Persisted validation attempts](#persisted-validation-attempts) already describes, over HTTP, each entry with what the run's events say about the call that made it (`rounds`, `ran_with`, `given`, `learned`, `promoted`, `mock`) and how that call ended (`outcome`: `valid`, `invalid`, `failed` or `done`), left out for an attempt whose call did not say. `404` for an unknown `run_id`. |
 | `GET /runs/{run_id}/{stage}/{attempt}` | One real attempt's persisted artifact, `result.json`, and `prompt.json` (when the stage that produced it is prompt-driven) — the real per-attempt record a UI's "attempts" view reads directly, linked back to the exact config that produced it via `prompt_version`. `404` for an unknown run/stage/attempt. |
 
 `run_id`/`stage`/`attempt` are validated as plain path segments (no `/`, no path traversal) via

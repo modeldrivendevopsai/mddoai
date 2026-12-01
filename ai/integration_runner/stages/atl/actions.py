@@ -24,6 +24,7 @@ human-confirmed action layered on top, not a change to that shared
 mechanism's own behavior.
 """
 from clients import atl_agent_client
+from integration_runner.stages.promotion import record_promotion
 
 
 def _latest_completed_atl_result(run) -> dict | None:
@@ -45,6 +46,7 @@ def promote_constraints(run, constraints: list[str]) -> dict:
     latest = _latest_completed_atl_result(run)
     if latest is None or not latest.get("validation", {}).get("valid"):
         raise ValueError("Can only promote constraints from a real, successfully validated atl result.")
+    before = atl_agent_client.get_prompt_config("generation")["learned_constraints"]
     updated = atl_agent_client.add_learned_constraints("generation", constraints)
-    run.record_event("constraints_promoted", "atl", {"constraints": constraints})
+    record_promotion(run, "atl", before, constraints)
     return updated

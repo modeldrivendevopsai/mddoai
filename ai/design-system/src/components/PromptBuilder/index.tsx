@@ -136,7 +136,7 @@ export function PromptBuilder({ manifest, callbacks, promote, readOnly = false }
       mergeLearnedConstraints(await callbacks.onReorderLearnedConstraints(constraints))
       setReorderError(null)
     } catch (e) {
-      setReorderError(e instanceof Error ? e.message : "Could not reorder constraints.")
+      setReorderError(e instanceof Error ? e.message : "Could not reorder the rules.")
     }
   }
   // Same merge as add/remove above: a promotion also just changes
