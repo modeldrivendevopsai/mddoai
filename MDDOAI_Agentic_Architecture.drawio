@@ -517,7 +517,7 @@
         <mxCell id="c4-pgen" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Pipeline Generator&lt;/b&gt;&lt;br&gt;[Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Checks a model, generates a pipeline for each chosen platform, keeps and re-checks the results." vertex="1">
           <mxGeometry height="150" width="280" x="3320" y="2400" as="geometry" />
         </mxCell>
-        <mxCell id="c4-runner" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Integration Runner&lt;/b&gt;&lt;br&gt;[Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;The stage state machine, from docs to generation. Records every event, publishes a finished platform." vertex="1">
+        <mxCell id="c4-runner" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;CI/CD Platform Builder&lt;/b&gt;&lt;br&gt;[Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;The stage state machine, from docs to generation. Records every event, publishes a finished platform." vertex="1">
           <mxGeometry height="150" width="280" x="1580" y="2680" as="geometry" />
         </mxCell>
         <mxCell id="c4-retr" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Retrieval&lt;/b&gt;&lt;br&gt;[Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Crawls a platform&#39;s documentation and returns clean markdown." vertex="1">
@@ -550,7 +550,7 @@
         <mxCell id="c4-engine" parent="1" style="shape=mxgraph.c4.database;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;MDE Engine&lt;/b&gt;&lt;br&gt;[Shared volume: Java libraries]&lt;br&gt;&lt;br&gt;The headless validators and executors, built once by a Gradle container. Each agent runs them as a fresh Java process." vertex="1">
           <mxGeometry height="150" width="600" x="3160" y="3320" as="geometry" />
         </mxCell>
-        <mxCell id="c4-journal" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Journal&lt;/b&gt;&lt;br&gt;[Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Keeps the data folders: runs, chats, platforms, prompt configs, uploads and pipelines. Other services use its API." vertex="1">
+        <mxCell id="c4-journal" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Journal&lt;/b&gt;&lt;br&gt;[Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Keeps the data folders: runs, chats, platforms, prompt constraints, uploads and pipelines. Other services use its API." vertex="1">
           <mxGeometry height="130" width="2270" x="1610" y="3630" as="geometry" />
         </mxCell>
         <mxCell id="c4-data" parent="1" style="shape=mxgraph.c4.database;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Data Folders&lt;/b&gt;&lt;br&gt;[Container: Filesystem]&lt;br&gt;&lt;br&gt;Where the Journal keeps what it stores. Reached through the Journal&#39;s API." vertex="1">
@@ -705,7 +705,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="c4-e34" edge="1" parent="1" source="c4-agents" style="edgeStyle=orthogonalEdgeStyle;jettySize=auto;endArrow=block;endFill=1;html=1;rounded=0;strokeColor=#666666;fontColor=#333333;fontSize=12;labelBackgroundColor=default;align=center;verticalAlign=middle;dashed=1;dashPattern=8 8;strokeColor=#006EAF;fontColor=#006EAF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5161290322580645;entryY=0;entryDx=0;entryDy=0;" target="c4-journal" value="Keep prompt configs and uploads&lt;br&gt;[HTTP/JSON]">
+        <mxCell id="c4-e34" edge="1" parent="1" source="c4-agents" style="edgeStyle=orthogonalEdgeStyle;jettySize=auto;endArrow=block;endFill=1;html=1;rounded=0;strokeColor=#666666;fontColor=#333333;fontSize=12;labelBackgroundColor=default;align=center;verticalAlign=middle;dashed=1;dashPattern=8 8;strokeColor=#006EAF;fontColor=#006EAF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5161290322580645;entryY=0;entryDx=0;entryDy=0;" target="c4-journal" value="Keep prompt constraints and uploads&lt;br&gt;[HTTP/JSON]">
           <mxGeometry relative="1" x="0.4" as="geometry" />
         </mxCell>
         <mxCell id="c4-e35" edge="1" parent="1" source="c4-pgen" style="endArrow=block;endFill=1;html=1;rounded=0;strokeColor=#666666;fontColor=#333333;fontSize=12;labelBackgroundColor=default;align=center;verticalAlign=middle;dashed=1;dashPattern=8 8;strokeColor=#006EAF;fontColor=#006EAF;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0.991;entryY=-0.003;entryDx=0;entryDy=0;entryPerimeter=0;" target="c4-journal" value="Reads platforms, keeps pipelines&lt;br&gt;[HTTP/JSON]">
@@ -733,7 +733,7 @@
         <mxCell id="c4-l3a-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=22;fontStyle=1;" value="Level 3a: Component Diagram, Orchestrator" vertex="1">
           <mxGeometry height="40" width="900" x="470" y="4300" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3a-routes" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;REST Routes&lt;/b&gt;&lt;br&gt;[Component: FastAPI]&lt;br&gt;&lt;br&gt;Every endpoint the UI calls. Mostly forwards: to the Integration Runner, the AI Layer and the Journal." vertex="1">
+        <mxCell id="c4-l3a-routes" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;REST Routes&lt;/b&gt;&lt;br&gt;[Component: FastAPI]&lt;br&gt;&lt;br&gt;Every endpoint the UI calls. Mostly forwards: to the CI/CD Platform Builder, the AI Layer and the Journal." vertex="1">
           <mxGeometry height="140" width="280" x="1130" y="4800" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3a-reply" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Reply Mechanism&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;Comments on the newest unseen event, and answers free-form messages, with or without tools." vertex="1">
@@ -757,7 +757,7 @@
         <mxCell id="c4-l3a-ui" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;UI Host&lt;/b&gt;&lt;br&gt;[External Container: React, nginx]&lt;br&gt;&lt;br&gt;Calls the Orchestrator in the platform-integration mode." vertex="1">
           <mxGeometry height="150" width="280" x="1130" y="4370" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3a-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Integration Runner&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Owns the pipeline&#39;s stages and every raw event of a run." vertex="1">
+        <mxCell id="c4-l3a-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;CI/CD Platform Builder&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Owns the pipeline&#39;s stages and every raw event of a run." vertex="1">
           <mxGeometry height="150" width="280" x="2250" y="5045" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3a-ai" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;AI Layer&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Routes requests to a language model provider." vertex="1">
@@ -875,7 +875,7 @@
         <mxCell id="c4-l3r-cleaner" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Content Cleaner&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;Removes what the rule-based pass missed, chunk by chunk, with the model. Remembers each page: a repeat costs no call." vertex="1">
           <mxGeometry height="140" width="280" x="2940" y="5550" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3r-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Integration Runner&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Asks for a crawl in the docs stage, and for single pages to fill a gap." vertex="1">
+        <mxCell id="c4-l3r-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;CI/CD Platform Builder&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Asks for a crawl in the docs stage, and for single pages to fill a gap." vertex="1">
           <mxGeometry height="150" width="280" x="3720" y="4370" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3r-ai" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;AI Layer&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Routes requests to a language model provider." vertex="1">
@@ -939,16 +939,16 @@
           <mxGeometry relative="1" x="0.3" as="geometry">
           </mxGeometry>
         </mxCell>
-        <mxCell id="c4-l3b-b" parent="1" style="shape=mxgraph.c4.boundary;fillColor=none;strokeColor=light-dark(#24699B, #5ea9f2);dashed=1;verticalAlign=top;align=left;fontStyle=0;fontSize=13;html=1;dashPattern=8 8;strokeWidth=4;fontFamily=Helvetica;fontColor=#666666;spacingLeft=10;" value="Integration Runner [Container: Python, FastAPI]" vertex="1">
+        <mxCell id="c4-l3b-b" parent="1" style="shape=mxgraph.c4.boundary;fillColor=none;strokeColor=light-dark(#24699B, #5ea9f2);dashed=1;verticalAlign=top;align=left;fontStyle=0;fontSize=13;html=1;dashPattern=8 8;strokeWidth=4;fontFamily=Helvetica;fontColor=#666666;spacingLeft=10;" value="CI/CD Platform Builder [Container: Python, FastAPI]" vertex="1">
           <mxGeometry height="790" width="1360" x="4590" y="4720" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3b-svc" parent="1" style="shape=mxgraph.c4.boundary;fillColor=none;strokeColor=#CCCCCC;dashed=1;verticalAlign=top;align=left;fontStyle=1;fontSize=13;html=1;container=0;strokeWidth=2;fontColor=#555555;spacingLeft=10;" value="Stage services [Group of containers]" vertex="1">
           <mxGeometry height="340" width="1140" x="4700" y="5620" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3b-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=22;fontStyle=1;" value="Level 3c: Component Diagram, Integration Runner" vertex="1">
+        <mxCell id="c4-l3b-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=22;fontStyle=1;" value="Level 3c: Component Diagram, CI/CD Platform Builder" vertex="1">
           <mxGeometry height="40" width="900" x="4490" y="4300" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3b-routes" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Routes&lt;/b&gt;&lt;br&gt;[Component: FastAPI]&lt;br&gt;&lt;br&gt;Start, review, rerun, fork and reset a run. Read the tries of a stage. Publish a platform. Pass prompt-config requests on." vertex="1">
+        <mxCell id="c4-l3b-routes" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Routes&lt;/b&gt;&lt;br&gt;[Component: FastAPI]&lt;br&gt;&lt;br&gt;Start, review, rerun, fork and reset a run. Read the tries of a stage. Publish a platform. Pass prompt-constraints requests on." vertex="1">
           <mxGeometry height="140" width="280" x="5130" y="4800" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3b-publish" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Publishing&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;Publishes a completed run&#39;s platform, from the attempt behind the approved pipeline." vertex="1">
@@ -1066,10 +1066,10 @@
         <mxCell id="c4-l3s-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=22;fontStyle=1;" value="Level 3d: Component Diagram, Stage agents" vertex="1">
           <mxGeometry height="40" width="900" x="6830" y="4300" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3s-routes" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Agent Routes&lt;/b&gt;&lt;br&gt;[Component: FastAPI]&lt;br&gt;&lt;br&gt;Generate a file for the stage, and manage its prompt config, attachments and uploads." vertex="1">
+        <mxCell id="c4-l3s-routes" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Agent Routes&lt;/b&gt;&lt;br&gt;[Component: FastAPI]&lt;br&gt;&lt;br&gt;Generate a file for the stage, and manage its prompt constraints, attachments and uploads." vertex="1">
           <mxGeometry height="140" width="280" x="7530" y="4800" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3s-config" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Prompt Config&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;The saved recipe: attachments (text, files, values from the run), versions and learned constraints. Turns it into prompt parts." vertex="1">
+        <mxCell id="c4-l3s-config" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Prompt Constraints&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;The saved recipe: attachments (text, files, values from the run), versions and learned constraints. Turns it into prompt parts." vertex="1">
           <mxGeometry height="140" width="280" x="7050" y="5050" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3s-stage" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Stage Generation&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;Resolves the config once and merges the constraints, then runs the loop, or the mock chain when mock is on." vertex="1">
@@ -1087,7 +1087,7 @@
         <mxCell id="c4-l3s-drift" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Drift Check&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;PSM agent only. When the platform has a metamodel, compares it with the platform's documentation. Never edits it." vertex="1">
           <mxGeometry height="140" width="280" x="8010" y="5550" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3s-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Integration Runner&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Asks a stage agent for a file, and edits its prompt config." vertex="1">
+        <mxCell id="c4-l3s-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;CI/CD Platform Builder&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Asks a stage agent for a file, and edits its prompt constraints." vertex="1">
           <mxGeometry height="150" width="280" x="7200" y="4370" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3s-val" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Validator Agent&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI, Java]&lt;br&gt;&lt;br&gt;Checks a draft with the real Eclipse tools." vertex="1">
@@ -1096,7 +1096,7 @@
         <mxCell id="c4-l3s-ai" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;AI Layer&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Routes requests to a language model provider." vertex="1">
           <mxGeometry height="150" width="280" x="6820" y="5890" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3s-j" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Journal&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Keeps the prompt configs and the uploaded files." vertex="1">
+        <mxCell id="c4-l3s-j" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Journal&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Keeps the prompt constraints and the uploaded files." vertex="1">
           <mxGeometry height="150" width="280" x="7170" y="5890" as="geometry" />
         </mxCell>
         <mxCell id="c4-e300" edge="1" parent="1" source="c4-l3s-ir" target="c4-l3s-routes" style="edgeStyle=orthogonalEdgeStyle;jettySize=auto;endArrow=block;endFill=1;html=1;rounded=0;strokeColor=#666666;fontColor=#333333;fontSize=12;labelBackgroundColor=default;align=center;verticalAlign=middle;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.2;entryY=0;entryDx=0;entryDy=0;" value="Asks for a file, edits configs&lt;br&gt;[HTTP/JSON]">
@@ -1182,10 +1182,10 @@
         <mxCell id="c4-l3c-orch" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Orchestrator&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Keeps each run&#39;s chat, lists and purges platforms." vertex="1">
           <mxGeometry height="140" width="280" x="9430" y="4400" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3c-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Integration Runner&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Keeps runs and attempts, publishes platforms." vertex="1">
+        <mxCell id="c4-l3c-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;CI/CD Platform Builder&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Keeps runs and attempts, publishes platforms." vertex="1">
           <mxGeometry height="140" width="280" x="9790" y="4400" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3c-ag" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Stage Agents&lt;/b&gt;&lt;br&gt;[External Containers: PSM, ATL, Acceleo]&lt;br&gt;&lt;br&gt;Keep prompt configs and uploads." vertex="1">
+        <mxCell id="c4-l3c-ag" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Stage Agents&lt;/b&gt;&lt;br&gt;[External Containers: PSM, ATL, Acceleo]&lt;br&gt;&lt;br&gt;Keep prompt constraints and uploads." vertex="1">
           <mxGeometry height="140" width="280" x="10150" y="4400" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3c-val" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Validator Agent&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI, Java]&lt;br&gt;&lt;br&gt;Keeps the compiled output of an attempt." vertex="1">
@@ -1206,7 +1206,7 @@
         <mxCell id="c4-l3c-plat" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Platform Store&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;Platform versions: what a publish must satisfy, semantic versions, purge." vertex="1">
           <mxGeometry height="150" width="300" x="9960" y="5030" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3c-prompt" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Prompt Config Store&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;The live, shipped and saved versions of a prompt config, and its learned constraints." vertex="1">
+        <mxCell id="c4-l3c-prompt" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Prompt Constraints Store&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;The live, shipped and saved versions of a prompt constraints, and its learned constraints." vertex="1">
           <mxGeometry height="150" width="300" x="10320" y="5030" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3c-up" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Upload Store&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;Text files uploaded to an agent, each kept once." vertex="1">
@@ -1284,7 +1284,7 @@
         <mxCell id="c4-l3v-checks" parent="1" style="shape=mxgraph.c4.component;whiteSpace=wrap;html=1;fillColor=#63b3ed;strokeColor=#4b8bbd;fontColor=#000000;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Pipeline Checks&lt;/b&gt;&lt;br&gt;[Component: Python]&lt;br&gt;&lt;br&gt;Checks that a generated pipeline file is valid YAML. Plain Python, no Java." vertex="1">
           <mxGeometry height="140" width="280" x="12770" y="5050" as="geometry" />
         </mxCell>
-        <mxCell id="c4-l3v-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Integration Runner&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Validates the pim stage's metamodel." vertex="1">
+        <mxCell id="c4-l3v-ir" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;CI/CD Platform Builder&lt;/b&gt;&lt;br&gt;[External Container: Python, FastAPI]&lt;br&gt;&lt;br&gt;Validates the pim stage's metamodel." vertex="1">
           <mxGeometry height="140" width="280" x="11950" y="4400" as="geometry" />
         </mxCell>
         <mxCell id="c4-l3v-ag" parent="1" style="shape=mxgraph.c4.container;whiteSpace=wrap;html=1;fillColor=#1168BD;strokeColor=#0B4884;fontColor=#ffffff;align=center;verticalAlign=middle;fontSize=14;" value="&lt;b&gt;Stage Agents&lt;/b&gt;&lt;br&gt;[External Containers: PSM, ATL, Acceleo]&lt;br&gt;&lt;br&gt;Validate each draft they write." vertex="1">
