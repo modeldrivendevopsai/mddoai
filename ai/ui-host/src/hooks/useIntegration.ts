@@ -51,7 +51,7 @@ export function useIntegration(runId?: string) {
   // federated remote (see ai/ui-remote-chat/README.md).
   const [providers, setProviders] = useState<Provider[]>([])
   // Static, real per-stage input/output/real shape (see
-  // integration_runner's STAGE_DETAILS), fetched once like providers below,
+  // cicd_platform_builder's STAGE_DETAILS), fetched once like providers below,
   // never per-run: it describes the pipeline itself, not any one run of it.
   const [stageDetails, setStageDetails] = useState<Record<StageId, StageDetail> | null>(null)
   const [error, setError] = useState<string | null>(null)

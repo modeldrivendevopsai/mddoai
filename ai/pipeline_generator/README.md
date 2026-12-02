@@ -97,7 +97,7 @@ version before it is used. Nothing else is read to run a platform. `GET /platfor
 platform at its latest version, with the versions it has and whether it was published, which is
 what can be purged. If the journal cannot be reached, a request that needs a platform is a `502`.
 
-`integration_runner` publishes a completed run's platform to the journal, and the orchestrator
+`cicd_platform_builder` publishes a completed run's platform to the journal, and the orchestrator
 purges one. Both are the journal's API: see [journal/README.md](../journal/README.md) for versions,
 what a publish refuses, and what a purge may remove.
 

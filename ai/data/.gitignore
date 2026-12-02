@@ -1,5 +1,5 @@
-# Git tracks the platform files and the starting prompt configs. Everything else
-# here, such as models, uploads, runs and edits to a prompt config, is ignored.
+# Git tracks the platform files and the starting prompt constraints. Everything else
+# here, such as models, uploads, runs and edits to a prompt-constraints set, is ignored.
 *
 !.gitignore
 !/README.md

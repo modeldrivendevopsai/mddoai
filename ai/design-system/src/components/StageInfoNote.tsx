@@ -1,6 +1,6 @@
 import { StatusPill } from './StatusPill';
 
-// Local, structurally-matching copy of integration_runner's own StageInfo
+// Local, structurally-matching copy of cicd_platform_builder's own StageInfo
 // shape (see stages/__init__.py's STAGE_DETAILS) - this package never
 // imports orchestrator-types (see PromptBuilder/AttemptsBrowser's own
 // types.ts for the same, established boundary), so every consumer's real

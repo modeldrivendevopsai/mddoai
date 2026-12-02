@@ -1,4 +1,4 @@
-"""This service's prompt settings: the name the journal keeps its prompt configs
+"""This service's prompt settings: the name the journal keeps its prompt constraints
 and uploaded attachments under, and the limit on an upload.
 REFERENCE_EXAMPLE_PATH is the real master-example Acceleo template this service ships.
 """

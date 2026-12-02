@@ -32,7 +32,7 @@ export type {
   PromptBuilderManifest,
   PromptBuilderPromotion,
   PromptBuilderProps,
-  PromptConfig,
+  PromptConstraints,
   PromptDiff,
   PromptDiffLine,
   PromptPreview,

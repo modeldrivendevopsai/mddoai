@@ -5,7 +5,7 @@ call either returns validator-agent's own body directly, win or lose, that's
 real data, not an error to branch on, or raises: a genuine infra failure
 (validator-agent unreachable, its own subprocess crashed) surfaces as a raw
 httpx error, matching ai_layer_client.py's own pattern exactly. Deliberately not
-integration_runner_client.py's IntegrationRunnerError shape: validator-agent
+cicd_platform_builder_client.py's CicdPlatformBuilderError shape: validator-agent
 reports no structured business error to branch on, only 200 (valid or not), a
 rejected request (413, 422) or 500 (infra), so there's nothing that wrapper
 would add here.

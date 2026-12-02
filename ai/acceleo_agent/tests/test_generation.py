@@ -1,13 +1,13 @@
 """Acceleo Generation Agent tests: this module's own responsibility is
 Acceleo-specific wiring (which context values feed the prompt, how
 validator-agent maps to a pass/fail check, how the real, editable prompt
-config from generation_toolkit.prompt_config gets loaded and resolved) -
+config from generation_toolkit.prompt_constraints gets loaded and resolved) -
 the generic regenerate-loop mechanics (max rounds, constraint accumulation,
 code-fence stripping) are generation_toolkit's own concern, tested in its
 own test suite, not re-tested here. Real LLM/validation calls are mocked
 via patch.object(...), the same convention psm_agent's own tests use; only
 the master example file (real GitLab generate.mtl) and the real,
-git-committed generation/default.default.json prompt config are left real.
+git-committed generation/default.default.json prompt constraints are left real.
 """
 from pathlib import Path
 from unittest.mock import patch
@@ -130,7 +130,7 @@ def test_regenerates_once_on_a_real_validation_failure_then_succeeds():
     assert mock_chat.call_count == 2
     assert result["rounds"] == 2
     assert "Fix: bad template" in result["prompt"]["constraints"]
-    # round_constraints is what lets integration_runner's own acceleo_stage
+    # round_constraints is what lets cicd_platform_builder's own acceleo_stage
     # persist this real, per-run fix as a real constraint, so the NEXT
     # external retry builds on it instead of rediscovering it from scratch
     # (see pipeline.py's own _persist_round_constraints()). Only the fix: the

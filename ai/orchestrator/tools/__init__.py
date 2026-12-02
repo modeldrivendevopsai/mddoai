@@ -20,11 +20,11 @@ repo's own YAGNI rule warns against.
 
 stage_metadata() is shared by system_prompt.py (the system prompt's stage
 list) and pipeline_control.py (stage_result/add_constraint's enum
-parameters) — fetched from integration_runner's real GET /stages once and
+parameters) — fetched from cicd_platform_builder's real GET /stages once and
 cached here, never a second, hardcoded copy that could drift from the real
 source.
 """
-from clients import integration_runner_client
+from clients import cicd_platform_builder_client
 from tools import docs, pipeline_control, platforms, runs
 
 _stage_metadata_cache: dict | None = None
@@ -34,7 +34,7 @@ def stage_metadata() -> dict:
     """{"stages": [...], "descriptions": {...}}."""
     global _stage_metadata_cache
     if _stage_metadata_cache is None:
-        _stage_metadata_cache = integration_runner_client.get_stage_metadata()
+        _stage_metadata_cache = cicd_platform_builder_client.get_stage_metadata()
     return _stage_metadata_cache
 
 

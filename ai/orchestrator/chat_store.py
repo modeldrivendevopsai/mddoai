@@ -1,5 +1,5 @@
 """Keeps each run's chat in the journal, so a restart repeats no narration. A
-chat's turns are the history's events, and how many of integration_runner's raw
+chat's turns are the history's events, and how many of cicd_platform_builder's raw
 events the chat already shows, raw_seen, is its state. How a history is added to
 is the journal client's job, and where it is kept is the journal's.
 

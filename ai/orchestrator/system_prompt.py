@@ -6,10 +6,10 @@ both this prompt and those tools get plugged into. assistant.py is what
 actually calls tool_calling.build_reply() with this prompt and tools.get_tools().
 
 get_system_prompt_template() builds its real content lazily, on first real
-use, not at import time: it needs integration_runner's real stage list
+use, not at import time: it needs cicd_platform_builder's real stage list
 (GET /stages, via tools.stage_metadata()), and building it eagerly at
 module load would make orchestrator's own process startup depend on
-integration_runner already being reachable over the network — a dependency
+cicd_platform_builder already being reachable over the network — a dependency
 that doesn't exist anywhere else in this codebase, where every cross-service
 call is lazy, per-request. Fetched once, cached for the life of this
 process by tools.stage_metadata(): this is static data, it doesn't change

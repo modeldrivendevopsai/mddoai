@@ -2,7 +2,7 @@
 real thing this module does, shared by psm_agent_client.py/atl_agent_client.py/
 acceleo_agent_client.py's own _config_request. Exercised directly here
 rather than only indirectly through one of those three, since it's genuinely
-shared, sibling-independent logic (see integration_runner_client.py's own
+shared, sibling-independent logic (see cicd_platform_builder_client.py's own
 _request, the same pattern this mirrors).
 
 Imported qualified (clients.agent_service_errors), not bare, unlike this

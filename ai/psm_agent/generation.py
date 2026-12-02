@@ -21,16 +21,16 @@ which files to read, and how validator-agent's result maps to a
 "valid"/pass-fail check and a root-cause constraint.
 
 The system prompt and the parts fed into it are no longer hardcoded here:
-they come from a real, UI-editable prompt config
-(generation_toolkit.prompt_config). The prompt folder this service is given
+they come from a real, UI-editable prompt constraints
+(generation_toolkit.prompt_constraints). The prompt folder this service is given
 holds them, beginning from the starting content the repository ships.
 """
 
 from generation_toolkit.generation_agent import run_with_retry
 from generation_toolkit.mock_chain import MOCK_PSM_ECORE, mock_generation_result
 from generation_toolkit.prompt_builder import build_prompt
-from generation_toolkit.prompt_config import rendering
-from generation_toolkit.prompt_config import resolution as prompt_resolution
+from generation_toolkit.prompt_constraints import rendering
+from generation_toolkit.prompt_constraints import resolution as prompt_resolution
 
 from clients import validator_agent_client
 
@@ -63,7 +63,7 @@ def generate(
     "rounds": int, "prompt_version": str, "round_constraints": list[str]}.
     `prompt_version` names exactly which saved config produced this
     output, the real link an attempt's own persisted record (see
-    integration_runner/stages/_validation.py's persist_attempt) and a
+    cicd_platform_builder/stages/_validation.py's persist_attempt) and a
     later "restore the config that produced this" UI action both need.
     `round_constraints` is run_with_retry()'s own per-run concept (see its
     own docstring), deliberately distinct from this function's own
@@ -92,9 +92,9 @@ def generate(
     )
 
     # A promoted, permanent constraint (see
-    # generation_toolkit.prompt_config.learned_constraints) applies to
+    # generation_toolkit.prompt_constraints.learned_constraints) applies to
     # every future run; this run's own live corrections
-    # (integration_runner's IntegrationRun.constraints, an entirely
+    # (cicd_platform_builder's IntegrationRun.constraints, an entirely
     # separate, per-run, ephemeral mechanism) still apply on top, for this
     # call only.
     combined_constraints = [*config.get("learned_constraints", []), *(constraints or [])]

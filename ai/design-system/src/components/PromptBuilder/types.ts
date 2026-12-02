@@ -3,7 +3,7 @@
 // with zero backend/domain-type awareness (matching Tabs's own "contains
 // no knowledge of what the tabs represent, callers own that"), the same
 // principle applied to a bigger component. These structurally match
-// generation_toolkit.prompt_config's real shapes today, but a stage panel
+// generation_toolkit.prompt_constraints's real shapes today, but a stage panel
 // that depends on both this package and a backend-specific one is what
 // adapts between the two, not this package.
 
@@ -18,7 +18,7 @@ export type AttachmentType = "text" | "file" | "context"
 // silently stops matching.
 export const DEFAULT_FILE_ATTACHMENT_NAME = "New file reference"
 
-// The version id generation_toolkit.prompt_config.history's own
+// The version id generation_toolkit.prompt_constraints.history's own
 // SHIPPED_DEFAULT_VERSION sentinel uses for the git-committed shipped
 // default, folded into the same version-history timeline as its oldest
 // entry rather than a separate "revert to default" concept - restoring it
@@ -35,9 +35,9 @@ export interface Attachment {
   key?: string
 }
 
-export interface PromptConfig {
+export interface PromptConstraints {
   // No system_prompt field: the config's own first "text" attachment IS
-  // the system message (see generation_toolkit.prompt_config.resolution's
+  // the system message (see generation_toolkit.prompt_constraints.resolution's
   // own resolve_for_call) - built, edited, and reordered the same way as
   // every other attachment, not a separate field a human can't remove.
   attachments: Attachment[]
@@ -85,7 +85,7 @@ export interface BrokenReference {
 }
 
 // What adding/removing/promoting a learned constraint actually returns
-// now - just the real, current list, not a full PromptConfig. Constraints
+// now - just the real, current list, not a full PromptConstraints. Constraints
 // live in their own separate, never-reverted store (backend's own
 // learned_constraints.py), entirely outside the versioned attachments/text
 // a Save/Restore touches, so there's no "_version" or "attachments" for
@@ -109,17 +109,17 @@ export interface PromptBuilderManifest {
 }
 
 export interface PromptBuilderCallbacks {
-  onLoad: () => Promise<PromptConfig>
+  onLoad: () => Promise<PromptConstraints>
   // `options.keepalive`, when true, asks the underlying request to outlive
   // this page (see useAutoSave's own unload/unmount flush) - only that one
   // flush call ever sets it, since a keepalive request is capped at 64KB by
   // the browser and an everyday save shouldn't risk hitting that.
-  onSave: (config: PromptConfig, options?: { keepalive?: boolean }) => Promise<PromptConfig>
+  onSave: (config: PromptConstraints, options?: { keepalive?: boolean }) => Promise<PromptConstraints>
   // Resolves exactly the `config` given, not whatever the last Save left
   // on disk - a caller always passes its own current, possibly-unsaved
   // draft, so "preview" and "show real content" (see DocumentBlock.tsx's
   // own AttachmentPreview) reflect what's actually on screen right now.
-  onPreview: (config: PromptConfig) => Promise<PromptPreview>
+  onPreview: (config: PromptConstraints) => Promise<PromptPreview>
   onListAvailableFiles?: () => Promise<string[]>
   // Real file uploads (dropping an OS file onto the document): saves it to
   // a real backend "attachments volume" and returns the safe stored path
@@ -136,7 +136,7 @@ export interface PromptBuilderCallbacks {
   // just the oldest entry in the same history onLoadHistory returns (see
   // VersionHistory.tsx's own SHIPPED_DEFAULT_VERSION), restored through
   // this exact same call.
-  onRestoreVersion: (version: string) => Promise<PromptConfig>
+  onRestoreVersion: (version: string) => Promise<PromptConstraints>
   onCheckReferences: () => Promise<BrokenReference[]>
   onAddLearnedConstraints: (constraints: string[]) => Promise<LearnedConstraintsUpdate>
   onRemoveLearnedConstraint: (constraint: string) => Promise<LearnedConstraintsUpdate>

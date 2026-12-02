@@ -1,8 +1,8 @@
 # validator_agent
 
-Wraps `main/`'s headless model/transformation validators as an HTTP service, so other `ai/` services can validate AI-generated files without needing a JVM of their own: `.ecore` metamodels (issue #313), `.atl` transformations (issue #314), `.mtl` Acceleo templates (issue #315), and `.swarch` Software Architecture models, plus generated CI/CD pipeline files (`/validate/pipeline`, plain Python, no JVM). The real callers today are `integration_runner`'s own `pim` (`/validate/ecore`), `atl` (`/validate/atl`), and `acceleo` (`/validate/acceleo`) stage agents (`clients/validator_agent_client.py`), validating each stage's own currently-mock DSL output (see [integration_runner/README.md](../integration_runner/README.md#persisted-validation-attempts)), `pipeline_generator`, which calls `/validate/swarch` on every Software Architecture model it is given and `/validate/pipeline` on every pipeline it generates, and `psm_agent`, which calls `/validate/ecore` internally on its own generation path to check a freshly generated (real, not mock) `.ecore` before returning it — see [psm_agent/README.md](../psm_agent/README.md).
+Wraps `main/`'s headless model/transformation validators as an HTTP service, so other `ai/` services can validate AI-generated files without needing a JVM of their own: `.ecore` metamodels (issue #313), `.atl` transformations (issue #314), `.mtl` Acceleo templates (issue #315), and `.swarch` Software Architecture models, plus generated CI/CD pipeline files (`/validate/pipeline`, plain Python, no JVM). The real callers today are `cicd_platform_builder`'s own `pim` (`/validate/ecore`), `atl` (`/validate/atl`), and `acceleo` (`/validate/acceleo`) stage agents (`clients/validator_agent_client.py`), validating each stage's own currently-mock DSL output (see [cicd_platform_builder/README.md](../cicd_platform_builder/README.md#persisted-validation-attempts)), `pipeline_generator`, which calls `/validate/swarch` on every Software Architecture model it is given and `/validate/pipeline` on every pipeline it generates, and `psm_agent`, which calls `/validate/ecore` internally on its own generation path to check a freshly generated (real, not mock) `.ecore` before returning it — see [psm_agent/README.md](../psm_agent/README.md).
 
-Named `validator_agent`, not `ecore_validator`, because it hosts one `/validate/<type>` route per file type behind a single FastAPI wrapper (most routes spawn a Java process, `/validate/pipeline` is plain Python), not a new microservice per file type. The `docker-compose.yml` service key stays `validator-agent` (hyphenated), matching every other service's Compose naming (`pim-agent`, `psm-agent`, `integration-runner`); only this package's own directory/import name uses an underscore.
+Named `validator_agent`, not `ecore_validator`, because it hosts one `/validate/<type>` route per file type behind a single FastAPI wrapper (most routes spawn a Java process, `/validate/pipeline` is plain Python), not a new microservice per file type. The `docker-compose.yml` service key stays `validator-agent` (hyphenated), matching every other service's Compose naming (`pim-agent`, `psm-agent`, `cicd-platform-builder`); only this package's own directory/import name uses an underscore.
 
 ## Why a subprocess, not an embedded JVM
 
@@ -131,7 +131,7 @@ pipeline, are named constants in `main.py`.
 directly) points at the real, fixed PIM model instance their own execution smoke test runs a
 candidate ATL/Acceleo pair against, once a request also gives a real target metamodel (`metamodel_ecore`
 on `/validate/atl`, `metamodel_ecore` + `atl_source` on `/validate/acceleo`). In Docker this is the same
-real file `integration_runner`'s own generation-stage mount already uses (`main/src/test/resources/
+real file `cicd_platform_builder`'s own generation-stage mount already uses (`main/src/test/resources/
 testCases/execution/gitlab/input.pimmm`, bind-mounted read-only) — ATL's own source metamodel never
 varies by target platform, so this one real, rich fixture (11 jobs, 3 trigger kinds, matrix builds,
 services, caches, artifacts) is enough to smoke-test any future platform's generated ATL, not only
@@ -142,7 +142,7 @@ The Java validators compile into a folder in scratch, which is deleted with the 
 folder of its own. When a request names a whole attempt (`run_id`, `stage` and `attempt`, the calling stage's own
 name and its already-reserved `attempt_N`, forwarded on `psm_agent`'s own behalf for its `/validate/ecore` calls,
 since it has no attempt-numbering concept of its own, see
-[integration_runner's own README](../integration_runner/README.md#persisted-validation-attempts)), what the
+[cicd_platform_builder's own README](../cicd_platform_builder/README.md#persisted-validation-attempts)), what the
 validator compiled is zipped and handed to the journal, which keeps it with that attempt as `compiled.zip`. The answer says
 whether it was kept (`compiled_output_kept`). A journal that cannot keep it is logged and does not fail the
 validation. Nothing is kept for a call that names no attempt, or that compiled nothing. These artifacts are real

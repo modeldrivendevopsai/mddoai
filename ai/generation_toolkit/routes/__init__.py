@@ -1,6 +1,6 @@
 """The shared, generic HTTP surface every generation-capable service
 (psm_agent, atl_agent, acceleo_agent) exposes identically over
-generation_toolkit.prompt_config/.attachments: the prompt-config CRUD
+generation_toolkit.prompt_constraints/.attachments: the prompt-constraints CRUD
 router, the attachment-upload endpoint, and the available-files listing
 endpoint. Each service's own routes/ package stays the thin, service-
 specific adapter (real paths, real per-service context values) that wires

@@ -1,5 +1,5 @@
 """routes/files.py unit tests: available_files_endpoint() called directly
-as a plain function, matching test_prompt_config.py's own convention. No
+as a plain function, matching test_prompt_constraints.py's own convention. No
 mocking needed - META_MODELS_DIR is the real, checked-in meta_models/
 tree, the same real dependency comparison.py's own tests already exercise.
 """

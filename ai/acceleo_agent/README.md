@@ -29,7 +29,7 @@ PIM at all).
 
 Own container, own port (8080). Same reasoning as `psm_agent`/`atl_agent`: each real pipeline
 capability gets independent deployability, not bundled into whichever process happens to call it.
-Reached by `integration_runner`'s acceleo stage (`integration_runner/stages/acceleo/agent.py`) via
+Reached by `cicd_platform_builder`'s acceleo stage (`cicd_platform_builder/stages/acceleo/agent.py`) via
 `clients/acceleo_agent_client.py`.
 
 The one real, pre-existing repo file this service reads is this project's own real, working
@@ -74,7 +74,7 @@ scoping the real compiled `.emtl` module a real validator-agent call produces: p
 fields, forwarded unchanged into `validator_agent_client.validate_acceleo`.
 
 `mock: true` (the same per-run "Mock" override every other real stage shares) still resolves the
-real prompt config and runs the real `validator_agent` call, against the mock chain's fixed template
+real prompt constraints and runs the real `validator_agent` call, against the mock chain's fixed template
 (see `generation_toolkit`'s `mock_chain`) and the mock chain's own metamodel, not the run's. It skips
 the real LLM call, so no constraint changes the result, and a mocked call learns no fix.
 
@@ -82,12 +82,12 @@ the real LLM call, so no constraint changes the result, and a mocked call learns
 
 Used by the Dockerfile's `HEALTHCHECK`.
 
-## Prompt configuration
+## Prompt constraints
 
 `generate()` has no hardcoded system prompt: it resolves a real, UI-editable config
-through `generation_toolkit.prompt_config` (see `generation_toolkit/README.md` for the mechanism
+through `generation_toolkit.prompt_constraints` (see `generation_toolkit/README.md` for the mechanism
 itself, generic across any service that supplies it an agent name). This service's own
-`routes/prompt_config.py` is a thin HTTP surface over it, `routes/files.py` a related but separate
+`routes/prompt_constraints.py` is a thin HTTP surface over it, `routes/files.py` a related but separate
 concern (see below); both live under `routes/` and are wired into `main.py` via
 `app.include_router(...)`.
 
@@ -99,8 +99,8 @@ Configs live under `generation/` in the journal (this service's name `AGENT`, in
   config, not one per platform: the real, validated experiments always generated a fresh template
   from the current run's own real artifacts regardless of target platform.
 - `default.json` — the live, currently-in-effect config, only created once someone actually saves
-  an edit through `PUT /prompt-config/generation` (restoring a past version, shipped default
-  included, is also a save). `GET /prompt-config/generation` falls back to the shipped default when
+  an edit through `PUT /prompt-constraints/generation` (restoring a past version, shipped default
+  included, is also a save). `GET /prompt-constraints/generation` falls back to the shipped default when
   this doesn't exist yet.
 - `history/default.{version}.json` — an immutable snapshot of every version that's ever been live.
 - `constraints.json`: the real, always-current `learned_constraints` list, kept entirely outside
@@ -113,16 +113,16 @@ through the running dev container lands on the real host git checkout, and `hist
 git-visible too.
 
 **Promoting a run's own live corrections into the permanent config**: `POST
-/prompt-config/generation/learned-constraints` (and its `DELETE` counterpart) persist a change to
+/prompt-constraints/generation/learned-constraints` (and its `DELETE` counterpart) persist a change to
 `learned_constraints`, applied to every future run from then on. Always a single, explicit,
-human-confirmed action (`integration_runner`'s own `POST /acceleo/promote-constraints`, gated on a
+human-confirmed action (`cicd_platform_builder`'s own `POST /acceleo/promote-constraints`, gated on a
 real validated result), never automatic capture of a typed correction. `PUT
-/prompt-config/generation/learned-constraints/reorder` persists a human reordering that same list -
+/prompt-constraints/generation/learned-constraints/reorder` persists a human reordering that same list -
 it only accepts a permutation of the current set, 400ing otherwise.
 
-Every other prompt-config endpoint, `history`, `diff`, `restore/{version}` (also how "revert to
+Every other prompt-constraints endpoint, `history`, `diff`, `restore/{version}` (also how "revert to
 default" works, called with `version=shipped`, not a separate endpoint), `check-references`,
-`preview`, is a thin, one-line call into the matching `generation_toolkit.prompt_config` function.
+`preview`, is a thin, one-line call into the matching `generation_toolkit.prompt_constraints` function.
 
 ## Available files
 
@@ -141,7 +141,7 @@ pip install -r requirements.txt
 The reference example is a file shipped inside this service, so it needs no setting.
 `VALIDATOR_AGENT_URL` (`ai/clients/validator_agent_client.py`) points at that sibling service.
 `VALIDATOR_AGENT_URL` and `JOURNAL_URL` are required, with no default: the service stops at start if one is
-unset or empty. Docker Compose sets them. The prompt config and uploaded files are in the journal, so this
+unset or empty. Docker Compose sets them. The prompt constraints and uploaded files are in the journal, so this
 service mounts no folder for them. For a local run, export the links of validator-agent and the journal.
 
 ## Run

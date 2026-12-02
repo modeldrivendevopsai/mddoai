@@ -1,6 +1,6 @@
 """acceleo_agent's REST surface: POST /generate wraps generation.py's real
 generate() - the pipeline's real acceleo stage entrypoint (see
-integration_runner/stages/acceleo/agent.py, its own thin proxy to this
+cicd_platform_builder/stages/acceleo/agent.py, its own thin proxy to this
 service). Own container, own port, same reasoning as psm_agent/atl_agent:
 each real pipeline capability gets independent deployability, not bundled
 into whichever process happens to call it. Simpler than psm_agent: no
@@ -15,10 +15,10 @@ from pydantic import BaseModel
 from generation_toolkit.attachments.files import PathSegmentError
 
 import generation
-from routes import files, prompt_config, uploads
+from routes import files, prompt_constraints, uploads
 
 app = FastAPI(title="MDDOAI Acceleo Agent")
-app.include_router(prompt_config.router)
+app.include_router(prompt_constraints.router)
 app.include_router(files.router)
 app.include_router(uploads.router)
 
@@ -26,9 +26,9 @@ app.include_router(uploads.router)
 @app.exception_handler(PathSegmentError)
 def _path_segment_error_handler(request: Request, exc: PathSegmentError) -> JSONResponse:
     # A real, user-suppliable name/version route parameter failed
-    # generation_toolkit.prompt_config's own path-safety validation - a
+    # generation_toolkit.prompt_constraints's own path-safety validation - a
     # real 400 (bad request), not an unhandled 500, registered once here
-    # rather than a try/except repeated in every prompt_config.py handler.
+    # rather than a try/except repeated in every prompt_constraints.py handler.
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
@@ -49,7 +49,7 @@ class GenerateRequest(BaseModel):
     attempt: str | None = None
     # The per-run "Mock" override (same opt-in as psm_agent's own) - skips
     # the real, slow, billed LLM call, in favor of a fixed already-valid
-    # artifact, while still resolving the real prompt config and running
+    # artifact, while still resolving the real prompt constraints and running
     # the real validator-agent call. See generation.py's generate() docstring.
     mock: bool = False
 

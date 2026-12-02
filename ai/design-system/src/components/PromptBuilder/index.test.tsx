@@ -12,7 +12,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PromptBuilder } from "./index"
-import type { PromptBuilderCallbacks, PromptBuilderManifest, PromptConfig } from "./types"
+import type { PromptBuilderCallbacks, PromptBuilderManifest, PromptConstraints } from "./types"
 
 afterEach(cleanup)
 
@@ -32,11 +32,11 @@ const COMPARISON_MANIFEST: PromptBuilderManifest = {
 
 // Every field but onLoad, which each test supplies itself (the one real
 // caller decides how "which config" actually gets resolved - see
-// PsmStagePanel's own `onLoad: () => onLoadPromptConfig(activeManifest.name)`
+// PsmStagePanel's own `onLoad: () => onLoadPromptConstraints(activeManifest.name)`
 // for the real pattern this mirrors).
 function baseCallbacks(): Omit<PromptBuilderCallbacks, "onLoad"> {
   return {
-    onSave: vi.fn((config: PromptConfig) => Promise.resolve(config)),
+    onSave: vi.fn((config: PromptConstraints) => Promise.resolve(config)),
     onPreview: vi.fn(() => Promise.resolve({ system_prompt: "", user_content: "", attachments: {} })),
     onLoadHistory: vi.fn(() => Promise.resolve([])),
     onDiffVersions: vi.fn(),
@@ -50,7 +50,7 @@ function baseCallbacks(): Omit<PromptBuilderCallbacks, "onLoad"> {
 
 describe("PromptBuilder", () => {
   it("reloads the real config when switched to a different manifest while still mounted", async () => {
-    const configs: Record<string, PromptConfig> = {
+    const configs: Record<string, PromptConstraints> = {
       generation: { attachments: [{ id: "g", name: "Generation system prompt", type: "text", content: "generation content" }] },
       comparison: { attachments: [{ id: "c", name: "Comparison system prompt", type: "text", content: "comparison content" }] },
     }
@@ -84,7 +84,7 @@ describe("PromptBuilder", () => {
   })
 
   it("does not reload on an ordinary re-render where the manifest itself hasn't changed", async () => {
-    const config: PromptConfig = { attachments: [{ id: "g", name: "Generation system prompt", type: "text", content: "generation content" }] }
+    const config: PromptConstraints = { attachments: [{ id: "g", name: "Generation system prompt", type: "text", content: "generation content" }] }
     const onLoad = vi.fn(() => Promise.resolve(config))
 
     const { rerender } = render(<PromptBuilder manifest={GENERATION_MANIFEST} callbacks={{ ...baseCallbacks(), onLoad }} />)
@@ -100,7 +100,7 @@ describe("PromptBuilder", () => {
   })
 
   it("persists a permanent-constraint reorder through a real network call, not a local-only update", async () => {
-    const config: PromptConfig = {
+    const config: PromptConstraints = {
       attachments: [{ id: "g", name: "System prompt", type: "text", content: "x" }],
       learned_constraints: ["first", "second"],
     }
@@ -132,7 +132,7 @@ describe("PromptBuilder", () => {
   })
 
   it("shows an error when a constraint reorder is rejected by the backend, instead of failing silently", async () => {
-    const config: PromptConfig = {
+    const config: PromptConstraints = {
       attachments: [{ id: "g", name: "System prompt", type: "text", content: "x" }],
       learned_constraints: ["first", "second"],
     }
@@ -168,7 +168,7 @@ describe("PromptBuilder", () => {
   })
 
   it("clears a stale reorder error when switched to a different manifest while still mounted", async () => {
-    const configs: Record<string, PromptConfig> = {
+    const configs: Record<string, PromptConstraints> = {
       generation: { attachments: [{ id: "g", name: "Generation system prompt", type: "text", content: "x" }], learned_constraints: ["first", "second"] },
       comparison: { attachments: [{ id: "c", name: "Comparison system prompt", type: "text", content: "y" }], learned_constraints: ["third"] },
     }

@@ -2,7 +2,7 @@
 /generate and returns its parsed JSON response as a plain dict, unmodified.
 Mocks httpx.post/httpx.request directly (the real network boundary),
 matching test_psm_agent_client.py's own pattern. Not a full behavioral
-suite for every prompt-config wrapper (each is an identical one-line
+suite for every prompt-constraints wrapper (each is an identical one-line
 httpx.request call, already exhaustively proven correct by psm_agent_client's
 own tests) - just real coverage for run_atl()'s own payload shape and one
 representative config wrapper plus the real upload call.
@@ -59,13 +59,13 @@ def test_run_atl_forwards_mock():
     assert mock_post.call_args.kwargs["json"]["mock"] is True
 
 
-def test_get_prompt_config_hits_the_real_endpoint():
+def test_get_prompt_constraints_hits_the_real_endpoint():
     config = {"attachments": []}
     with patch("atl_agent_client.httpx.request", return_value=_fake_httpx_response_raw(config)) as mock_request:
-        result = atl_agent_client.get_prompt_config("generation")
+        result = atl_agent_client.get_prompt_constraints("generation")
 
     mock_request.assert_called_once_with(
-        "GET", f"{atl_agent_client.ATL_AGENT_URL}/prompt-config/generation",
+        "GET", f"{atl_agent_client.ATL_AGENT_URL}/prompt-constraints/generation",
         timeout=atl_agent_client.ATL_CONFIG_TIMEOUT,
     )
     assert result == config

@@ -13,8 +13,8 @@ relevant fragments, and it kept a few hundred characters of a 60,000 character p
 
 Own container, own port (8060), same reasoning as `pim_agent`/`psm_agent`: each real pipeline
 capability gets independent deployability, not bundled into whichever process happens to call it.
-Reached by `integration_runner`'s serialization stage
-(`integration_runner/stages/serialization/agent.py`) via `clients/serialization_agent_client.py`.
+Reached by `cicd_platform_builder`'s serialization stage
+(`cicd_platform_builder/stages/serialization/agent.py`) via `clients/serialization_agent_client.py`.
 This service in turn calls `pim_agent` (concept grounding) directly.
 
 ## API

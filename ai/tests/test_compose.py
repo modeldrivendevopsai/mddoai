@@ -347,8 +347,8 @@ def test_a_service_that_calls_the_journal_is_told_where_it_is_and_starts_after_i
 
 
 # What a service's code names when it keeps something in the journal: the client itself, or the
-# shared prompt code, which keeps the service's prompt configs and uploads there.
-JOURNAL_USERS = ("journal_client", "generation_toolkit.prompt_config", "generation_toolkit.attachments.uploads")
+# shared prompt code, which keeps the service's prompt constraints and uploads there.
+JOURNAL_USERS = ("journal_client", "generation_toolkit.prompt_constraints", "generation_toolkit.attachments.uploads")
 
 
 def _services_whose_code_uses_the_journal_client() -> list[str]:
