@@ -54,7 +54,7 @@ MIN_GAIN_THRESHOLD: 0.1
 # score: score = RELEVANCE_WEIGHT*relevance + NOVELTY_WEIGHT*novelty +
 # AUTHORITY_WEIGHT*authority. All three are crawl4ai's own unmodified library
 # defaults. Worth knowing before tuning AUTHORITY_WEIGHT specifically: as of
-# crawl4ai 0.9.2, `authority` is hardcoded to 1.0 inside the library, its own
+# crawl4ai 0.9.6, `authority` is hardcoded to 1.0 inside the library, its own
 # `_calculate_authority()` method is fully implemented but never actually
 # called (confirmed by reading the installed source). Changing this weight
 # currently has zero effect on ranking until that's fixed upstream.
@@ -92,12 +92,14 @@ DELAY_BEFORE_RETURN_HTML: 1.0
 # installed source), never changed for this project.
 CONTENT_FILTER_THRESHOLD: 0.48
 
-# PruningContentFilter's minimum word count for a text block to survive at
-# all, blocks with fewer words (nav links, buttons) are dropped outright
-# regardless of score. The library's own default is actually None (no
-# minimum); this project deliberately set a minimum, though "5" specifically
-# wasn't derived from measurement, just picked as clearly-not-real-content.
-MIN_WORD_THRESHOLD: 5
+# PruningContentFilter's minimum word count for a block. 0 turns it off, like
+# the library's own default (None). Keep it off for documentation pages: the
+# filter removes a block under the minimum before scoring it, with everything
+# inside it, even an element that preserve_tags names. Headings, link texts
+# inside a sentence and code blocks held in a wrapper element are all short by
+# this count, which also reads syntax-highlighted code as very few words
+# because it joins the highlighted pieces without spaces.
+MIN_WORD_THRESHOLD: 0
 
 # Quality floor applied after every fetch: a page is only marked successful if
 # its filtered content is at least this many characters (_result_to_page);

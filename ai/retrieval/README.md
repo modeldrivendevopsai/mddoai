@@ -155,8 +155,8 @@ flowchart TD
 ```
 
 `url` must be a valid URL (rejected with 422 otherwise). `max_pages` and `max_depth` are each
-bounded and defaulted by `config.yaml` (see Configuration), tunable without a code change. `force_refresh` bypasses both Crawl4AI's page cache and the content-cleanup
-cache for a fully fresh crawl (see Content filtering).
+bounded and defaulted by `config.yaml` (see Configuration), tunable without a code change. Pages are always fetched anew. `force_refresh` also redoes the content cleanup
+instead of reusing its cached result (see Content filtering).
 
 `hint` (optional, bounded length) and `exclude_urls` (optional list of URLs) are the retry
 levers described in Architecture: `hint` is free text folded into both the statistical
@@ -247,12 +247,13 @@ length-growth guard depends on. Read those comments before editing either prompt
 Cleanup is layered, each stage catches what the one before it structurally can't.
 
 1. **`PruningContentFilter`** (structural, per-page, injected into `AdaptiveCrawler`'s fetch
-   via `_ConfiguredAdaptiveCrawler`). Its density/tag-weight threshold is the library's own
-   default; `min_word_threshold` and `preserve_tags` have no library default at all, these are
-   the real additions: raw HTML-to-markdown keeps the entire page including navigation chrome;
-   without `preserve_tags`, code-block-heavy pages lose syntax to the density/tag-weight score;
-   without a word floor, prose-style pages with short definitions lose content to
-   short-paragraph pruning.
+   via `_ConfiguredAdaptiveCrawler`). Raw HTML-to-markdown keeps the entire page including
+   navigation chrome; this filter removes the blocks that score low. Its density/tag-weight
+   threshold is the library's own default. `preserve_tags` is this project's addition: without
+   it, code-block-heavy pages lose syntax to that score. The library's word minimum
+   (`min_word_threshold`) stays off, since it also removes headings, link texts and wrapped code
+   blocks, see its comment in `config.yaml`. With it off, some short navigation lines get
+   through to the next stages.
 2. **Scope resolution + `_LLMRankedStrategy`** (per-hop, before a page is even fetched). Keeps
    multi-hop traversal on the platform's own docs and picks pages an LLM judges as likely
    schema/reference content, not just whatever scores highest on raw term overlap. See
@@ -272,13 +273,18 @@ Cleanup is layered, each stage catches what the one before it structurally can't
    skips those LLM calls entirely. The cache key is computed once per page before chunking, so
    two different pages that happen to share one duplicate paragraph don't get a cache hit for
    it, only a whole page matching a previously-seen page does. `force_refresh` bypasses this
-   cache too, not just Crawl4AI's page cache, so "give me a truly fresh result" means fresh all
-   the way through.
+   cache. A code fence the model wraps around its whole reply is removed. It is told
+   apart from the page's own code blocks by the extra fence lines it adds.
+   A page that as a whole is one JSON object or array, such as a published schema, skips this
+   pass and is kept as fetched. It has no chrome to remove. It can also lack blank lines to
+   split it at, so the whole file would go into one call, and a model asked to repeat a large
+   file can return it cut short.
 4. **`dedupe_pages()`** (deterministic, across all fetched pages), called **twice**: once
    before `clean_page_content` (cheap, so an obvious cross-page repeat never reaches an LLM
    call at all, reducing cleanup cost) and once after (a safety net for whatever cleanup left
    inconsistent). Drops a paragraph over a length threshold if it already appeared on an
-   earlier page; short repeats (headings, single lines) are left alone. Since it only ever
+   earlier page; short repeats (headings, single lines) and anything holding code are left
+   alone. Since it only ever
    drops *later* occurrences, it can never help the very first page a piece of chrome appears
    on, only later repeats of it.
 5. **Content-length quality floor**, checked twice: once in `_result_to_page` on the
@@ -289,10 +295,29 @@ Cleanup is layered, each stage catches what the one before it structurally can't
    well over the floor and still end up hollowed out: `dedupe_pages` correctly recognizing it
    as a near-total repeat of an already-captured sibling page can leave almost nothing behind.
 
-Crawl4AI's own page cache (enabled by default) has no TTL, so a doc page fetched by an earlier
-request is served instantly on a later one, but never expires on its own. `force_refresh=true`
-on `/fetch` or `/fetch/page` bypasses it and the separate content-cleanup cache described
-above, for a caller that knows a page changed. Robots.txt is respected on every fetch.
+### Code blocks
+
+Code examples carry the syntax a downstream agent needs, so they are kept as the page shows
+them (`code_blocks.py`):
+
+- Some syntax highlighters build each line of a code block from its own element. Crawl4AI
+  re-indents the HTML before converting it, which then puts blank lines between all the code
+  lines. `CodeKeepingScrapingStrategy` reduces such a block to its plain text first. Empty
+  lines that belong to the code stay.
+- A block with a link to another page is not reduced, because the crawl needs the link. It
+  can then keep those blank lines.
+- `dedupe_pages` never removes code, even a block that repeats exactly.
+- Cleanup chunking treats a code block as one paragraph, so it does not cut it. A piece
+  that holds code and is longer than a cleanup chunk skips cleanup, because a reply that
+  long can come back cut short.
+- Both find code blocks by pairing fence lines. A line of code that itself starts with a
+  fence throws the pairing off for the rest of that page.
+
+### No page cache
+
+Crawl4AI's page cache is off. A page returned from it skips the content filter, and has none
+of the link previews a crawl needs to find its next pages. Robots.txt is respected on every
+fetch.
 
 ## Local development
 
@@ -342,9 +367,9 @@ not from the host browser.
 Runs as a non-root user (the container user/home directory is created and `HOME` is pointed at
 it before `crawl4ai-setup` runs, so the browser cache and crawl4ai's state land somewhere that
 user can actually read), with `cap_drop: ALL` and `no-new-privileges` (safe since crawl4ai
-already hardcodes `--no-sandbox` and `--disable-dev-shm-usage` into every Chromium launch
-unconditionally, so no elevated capabilities are needed either way), `init: true` to reap
-zombie Chromium/zygote processes, and a `HEALTHCHECK`.
+passes `--no-sandbox` by default and `--disable-dev-shm-usage` to every Chromium launch, so
+no elevated capabilities are needed), `init: true` to reap zombie Chromium/zygote processes,
+and a `HEALTHCHECK`. The image also turns off Crawl4AI's advert for its hosted service.
 
 ## Security
 
@@ -414,7 +439,9 @@ multi-hop page assembly, `meta` assembly (including pending-link deduplication),
 validation, concurrent chunked cleanup (chunks reassemble in original order not completion
 order, concurrency is actually bounded, the content-hash cache hits/misses/force-refreshes
 correctly verified by counting real calls not timing, a suspiciously-longer-than-input cleanup
-result is rejected), cross-page deduplication (both passes), the content-length quality floor
+result is rejected, a page's own code fences survive, a JSON document makes no cleanup call),
+the real content filter and Markdown converter on a small HTML page (headings, link texts and
+wrapped code blocks are kept), cross-page deduplication (both passes), the content-length quality floor
 (both checks), the single-page `/fetch/page` path (including its own graceful-failure
 handling), and the FastAPI endpoints' request handling.
 
@@ -449,7 +476,7 @@ the real service against real platform documentation sites with real content-qua
   pages before checking again, so a crawl can overshoot the requested `max_pages` by up to
   `TOP_K_LINKS - 1` pages. This is a library behavior, not something this project patches
   around, the budget was never meant to be exact.
-- **The in-process content-cleanup cache (and Crawl4AI's own page cache) are per-container, not
+- **The in-process content-cleanup cache is per-container, not
   shared.** If this service runs as more than one replica, a cache hit on one instance is a
   cache miss on another; a shared cache (e.g. Redis) would be needed to fix that.
 - **Ranking consistency across runs has not been statistically validated.** There's no
