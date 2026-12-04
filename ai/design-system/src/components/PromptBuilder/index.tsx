@@ -4,7 +4,7 @@ import { PreviewPane } from "./PreviewPane"
 import { PromptDocument } from "./PromptDocument"
 import { useAutoSave } from "./useAutoSave"
 import { VersionHistory } from "./VersionHistory"
-import type { BrokenReference, LearnedConstraintsUpdate, PromptBuilderProps, PromptConfig } from "./types"
+import type { BrokenReference, LearnedConstraintsUpdate, PromptBuilderProps, PromptConstraints } from "./types"
 
 export type {
   Attachment,
@@ -16,7 +16,7 @@ export type {
   PromptBuilderManifest,
   PromptBuilderPromotion,
   PromptBuilderProps,
-  PromptConfig,
+  PromptConstraints,
   PromptDiff,
   PromptDiffLine,
   PromptPreview,
@@ -26,10 +26,10 @@ export type {
 // drive everything, this component (and every one under this folder)
 // carries no knowledge of psm, atl, or any other specific stage - the same
 // component, a different manifest and callback set per caller, exactly
-// like the backend's generation_toolkit.prompt_config package is the same
+// like the backend's generation_toolkit.prompt_constraints package is the same
 // functions with a different config_dir/context_values per caller.
 export function PromptBuilder({ manifest, callbacks, promote, readOnly = false }: PromptBuilderProps) {
-  const [config, setConfig] = useState<PromptConfig | null>(null)
+  const [config, setConfig] = useState<PromptConstraints | null>(null)
   const [availableFiles, setAvailableFiles] = useState<string[] | undefined>(undefined)
   const [broken, setBroken] = useState<BrokenReference[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -47,7 +47,7 @@ export function PromptBuilder({ manifest, callbacks, promote, readOnly = false }
   // matches the current render's own `config`, so the very next read
   // simply misses and re-fetches - it can never be read back as a false
   // hit for a newer draft.
-  const previewCacheRef = useRef<{ config: PromptConfig; attachments: Record<string, string> } | null>(null)
+  const previewCacheRef = useRef<{ config: PromptConstraints; attachments: Record<string, string> } | null>(null)
   const { saving, saveError, incomplete, markSaved, reset } = useAutoSave(config, setConfig, callbacks, setBroken)
 
   // Depends on manifest.name, not just "[]" (mount-only) or `callbacks`
@@ -174,7 +174,7 @@ export function PromptBuilder({ manifest, callbacks, promote, readOnly = false }
   // not just setConfig(restored) alone, stops the auto-save effect above
   // from treating the resulting config change as a fresh, unsaved edit and
   // immediately re-saving the exact thing that was just restored.
-  const handleRestored = (restored: PromptConfig) => {
+  const handleRestored = (restored: PromptConstraints) => {
     markSaved(restored.attachments)
     setConfig(restored)
   }

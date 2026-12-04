@@ -5,15 +5,15 @@ fresh/narrower/wider crawl goes through rerun_stage instead, which REPLACES
 the whole output). Only offered while docs is the pending stage
 (stages=["docs"] below).
 
-Routed through integration_runner's real POST /docs/extend, not a direct
-clients/retrieval_client.py call: that keeps integration_runner the one
+Routed through cicd_platform_builder's real POST /docs/extend, not a direct
+clients/retrieval_client.py call: that keeps cicd_platform_builder the one
 complete, authoritative record of every retrieval action for a run, and
 the one place last_output actually gets mutated. No local wrapper needed:
-the impl points directly at integration_runner_client, since the tool's
+the impl points directly at cicd_platform_builder_client, since the tool's
 own parameters already match the real endpoint's.
 """
 import tool_calling
-from clients import integration_runner_client
+from clients import cicd_platform_builder_client
 
 
 def get_tools() -> list["tool_calling.Tool"]:
@@ -37,6 +37,6 @@ def get_tools() -> list["tool_calling.Tool"]:
                 },
                 "required": ["url"],
             },
-            impl=integration_runner_client.add_page_to_docs,
+            impl=cicd_platform_builder_client.add_page_to_docs,
         ),
     ]

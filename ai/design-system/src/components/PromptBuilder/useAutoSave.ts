@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import type { Attachment, BrokenReference, PromptConfig } from "./types"
+import type { Attachment, BrokenReference, PromptConstraints } from "./types"
 
 // A "file" attachment with no path picked yet, or a "context" attachment
 // with no key picked yet - the exact shape defaultAttachment (see
@@ -44,7 +44,7 @@ function isRetryable(e: unknown): boolean {
 }
 
 export interface AutoSaveCallbacks {
-  onSave: (config: PromptConfig, options?: { keepalive?: boolean }) => Promise<PromptConfig>
+  onSave: (config: PromptConstraints, options?: { keepalive?: boolean }) => Promise<PromptConstraints>
   onCheckReferences: () => Promise<BrokenReference[]>
 }
 
@@ -57,8 +57,8 @@ export interface AutoSaveCallbacks {
 // flushing a still-pending save before the page or this component itself
 // goes away).
 export function useAutoSave(
-  config: PromptConfig | null,
-  setConfig: (updater: (current: PromptConfig | null) => PromptConfig | null) => void,
+  config: PromptConstraints | null,
+  setConfig: (updater: (current: PromptConstraints | null) => PromptConstraints | null) => void,
   callbacks: AutoSaveCallbacks,
   onBrokenReferences: (broken: BrokenReference[]) => void
 ) {
@@ -239,7 +239,7 @@ export function useAutoSave(
   // edit made in the last SAVE_DEBOUNCE_MS before leaving, either way,
   // still reaches the backend instead of silently vanishing. `keepalive`
   // asks the fetch itself to outlive the page (see ui-host's own
-  // savePromptConfig) - restricted to exactly this flush, not every
+  // savePromptConstraints) - restricted to exactly this flush, not every
   // ordinary save, since a keepalive request is capped at 64KB by the
   // browser and an everyday save shouldn't risk hitting that. runSave is
   // already a no-op when nothing actually changed since the last save, so

@@ -64,7 +64,7 @@ def test_routes_to_knowledge_agent_for_known_platform(tmp_path):
 
 
 def test_knowledge_path_resolves_a_file_attachment_the_human_uploaded(
-    tmp_path, isolated_prompt_config_dir, isolated_attachment_uploads_dir
+    tmp_path, isolated_prompt_constraints_dir, isolated_attachment_uploads_dir
 ):
     # psm_flow.run()'s own knowledge-mode branch calls
     # prompt_resolution.render_prompt() directly (for the "prompt" field in
@@ -84,7 +84,7 @@ def test_knowledge_path_resolves_a_file_attachment_the_human_uploaded(
             {"id": "custom", "name": "Custom guidance", "type": "file", "path": "custom-guidance.md"},
         ]
     }
-    directory = isolated_prompt_config_dir / "comparison"
+    directory = isolated_prompt_constraints_dir / "comparison"
     directory.mkdir(parents=True)
     (directory / "default.default.json").write_text(json.dumps(config), encoding="utf-8")
 

@@ -1,13 +1,13 @@
 """PSM Generation Agent tests: this module's own responsibility is PSM-specific
 wiring (which files to read, how validator-agent maps to a pass/fail check,
-and how the real, editable prompt config from generation_toolkit.prompt_config
+and how the real, editable prompt constraints from generation_toolkit.prompt_constraints
 gets loaded and resolved) - the generic regenerate-loop mechanics (max rounds,
 constraint accumulation, code-fence stripping) are generation_toolkit's own
 concern, tested in its own test suite, not re-tested here. Real LLM/
 validation calls are all mocked via patch.object(..., ...), the same
 convention test_comparison.py uses; only the master example file (real
 githubMM.ecore) and the real starting generation/default.default.json
-prompt config are left real.
+prompt constraints are left real.
 """
 import json
 from pathlib import Path
@@ -95,13 +95,13 @@ def test_regenerates_once_on_a_real_validation_failure_then_succeeds():
     assert mock_chat.call_count == 2
     assert result["rounds"] == 2
     assert "Fix: missing RetryPolicy" in result["prompt"]["constraints"]
-    # round_constraints is what lets integration_runner's own psm_stage
+    # round_constraints is what lets cicd_platform_builder's own psm_stage
     # persist this real, per-run fix as a real constraint, so the NEXT
     # external retry builds on it instead of rediscovering it from scratch
     # (see pipeline.py's own _persist_round_constraints()). A membership
     # check, not exact equality: it also carries this config's own real,
     # already-promoted learned_constraints (a separate, permanent concept),
-    # which real prompt configs already have some of.
+    # which real prompt constraints already have some of.
     assert "Fix: missing RetryPolicy" in result["round_constraints"]
 
 
@@ -128,7 +128,7 @@ def test_returns_a_real_prompt_version_or_none():
         result = generate("<pim/>", "docs")
 
     # Only a live, human-edited save stamps a real "_version" (see
-    # generation_toolkit.prompt_config.storage) - the shipped
+    # generation_toolkit.prompt_constraints.storage) - the shipped
     # default.default.json alone has none. This repo's own real dev stack
     # bind-mounts this exact directory read-write (ai/docker-compose.yml),
     # so a real live edit through the running service can legitimately
@@ -177,10 +177,10 @@ def test_mock_skips_the_real_llm_call_but_still_validates():
 
 
 def test_generate_resolves_a_file_attachment_the_human_uploaded(
-    isolated_prompt_config_dir, isolated_attachment_uploads_dir
+    isolated_prompt_constraints_dir, isolated_attachment_uploads_dir
 ):
     # Real regression test: a "file" attachment referencing a human's own
-    # upload is already validated as resolvable by routes/prompt_config.py's
+    # upload is already validated as resolvable by routes/prompt_constraints.py's
     # own save/check-references (both resolve against comparison.files_root(),
     # which includes the uploaded files) - a real generate() call must
     # resolve that same attachment too, not only the editor. Before
@@ -196,7 +196,7 @@ def test_generate_resolves_a_file_attachment_the_human_uploaded(
             {"id": "custom", "name": "Custom guidance", "type": "file", "path": "custom-guidance.md"},
         ]
     }
-    directory = isolated_prompt_config_dir / "generation"
+    directory = isolated_prompt_constraints_dir / "generation"
     directory.mkdir(parents=True)
     (directory / "default.default.json").write_text(json.dumps(config), encoding="utf-8")
 

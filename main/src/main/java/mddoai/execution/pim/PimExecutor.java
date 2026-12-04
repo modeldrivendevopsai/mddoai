@@ -48,7 +48,7 @@ public final class PimExecutor {
     // atl_agent's own generation prompt forces every generated ATL's output
     // model name into this exact shape: "create OUT : <ModelName> from IN :
     // PIM;", with a matching "-- @nsURI <ModelName>=<platform>MM=..." header
-    // line just above it (mirrored independently in ai/integration_runner's
+    // line just above it (mirrored independently in ai/cicd_platform_builder's
     // own Python stage/generation/agent.py, which needs the same name for
     // its own, separate call into execution_agent - that duplication is
     // across a language boundary, not something either side can import from

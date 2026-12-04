@@ -3,13 +3,13 @@
 The chat and REST gateway for MDDOAI: the one thing `ui-host` talks to, and the only place LLM
 tool-calling and narration live. It has no knowledge of the pipeline's own state machine at
 all — starting a stage, reviewing it, adding a constraint, or adding a page to the docs stage's
-output are all real HTTP calls to [`ai/integration_runner/`](../integration_runner) (see
-[`clients/integration_runner_client.py`](../clients/integration_runner_client.py)), never a
+output are all real HTTP calls to [`ai/cicd_platform_builder/`](../cicd_platform_builder) (see
+[`clients/cicd_platform_builder_client.py`](../clients/cicd_platform_builder_client.py)), never a
 Python import. A human clicking a button and an LLM calling a tool end up making the exact same
-HTTP call to `integration_runner`; the only thing this service adds on top is turning
-`integration_runner`'s raw, structured facts into a running chat conversation.
+HTTP call to `cicd_platform_builder`; the only thing this service adds on top is turning
+`cicd_platform_builder`'s raw, structured facts into a running chat conversation.
 
-Every real fact `integration_runner` records (a stage starting/completing/failing, a review
+Every real fact `cicd_platform_builder` records (a stage starting/completing/failing, a review
 decision, a page added to the docs stage's output) gets a short narrated comment from "the Orchestrator"
 automatically, the next time something polls `GET /events` - except `constraint_added` (see
 [The chat log](#the-chat-log-chat_logpy) below for why). That same reply mechanism,
@@ -28,22 +28,22 @@ the Orchestrator to eventually drive the pipeline autonomously.
 
 - **`main.py`** — every real FastAPI route this service exposes (see [API
   endpoints](#api-endpoints-mainpy) below), one flat file, not split into a `routes/` package the
-  way `integration_runner` is: that split is `integration_runner`'s own real, established
+  way `cicd_platform_builder` is: that split is `cicd_platform_builder`'s own real, established
   convention (a genuinely large, many-stage surface), not one this service has adopted. Every
-  endpoint is a thin forwarding call to `clients/integration_runner_client.py` or
+  endpoint is a thin forwarding call to `clients/cicd_platform_builder_client.py` or
   `clients/ai_layer_client.py`, plus one registered exception handler
-  (`IntegrationRunnerError`) that reconstructs `integration_runner`'s own real status code and
-  message — there's no validation logic duplicated here, `integration_runner` is the one place
+  (`CicdPlatformBuilderError`) that reconstructs `cicd_platform_builder`'s own real status code and
+  message — there's no validation logic duplicated here, `cicd_platform_builder` is the one place
   that enforces busy guards and stage staleness checks, since a check made in this process
   before a mutating call to a different one would be a real race, not just a relocation. The
-  prompt-config endpoints under `/psm/...`, `/atl/...`, and `/acceleo/...`, and the run/attempt
+  prompt-constraints endpoints under `/psm/...`, `/atl/...`, and `/acceleo/...`, and the run/attempt
   ones under `/runs/...`, live here too, each just a one-line proxy into the matching function on
-  `clients/integration_runner_client.py` — see [`ai/integration_runner`](../integration_runner)'s
+  `clients/cicd_platform_builder_client.py` — see [`ai/cicd_platform_builder`](../cicd_platform_builder)'s
   own README for what each proxied endpoint actually does.
 - **`assistant.py`** — the one reply mechanism: `react_to_event()` (narration) and
   `accept_message()` (a human's free-form message, the tools-enabled path through the same
   function).
-- **`chat_log.py`** — this run's chat transcript: mirrors `integration_runner`'s raw events in
+- **`chat_log.py`** — this run's chat transcript: mirrors `cicd_platform_builder`'s raw events in
   immediately, narrates them in the background, and holds `accept_message()`'s own turns. See
   [The chat log](#the-chat-log-chat_logpy) below.
 - **`run_removal.py`**: deletes a past run. The runner removes the run and its files first, and only then does the run's chat go, so a run that is refused keeps its chat. The `DELETE /runs` route and the `delete_run` tool both go through it.
@@ -57,7 +57,7 @@ the Orchestrator to eventually drive the pipeline autonomously.
 - **`tools/`** — the declared LLM tools, grouped by what they operate on:
   `pipeline_control.py` (generic, stage-agnostic tools) and `docs.py` (docs-stage-specific
   tools), aggregated by `tools/__init__.py`'s `get_tools()`. Split into a package, not one flat
-  file: these are already two distinct, real groups today, mirrored on `integration_runner`'s
+  file: these are already two distinct, real groups today, mirrored on `cicd_platform_builder`'s
   own side by `stages/<stage>/actions.py` and `routes/<stage>.py` (see
   [ai/CLAUDE.md](../CLAUDE.md) for the full step-by-step recipe for adding a new one). A future
   agent with its own real tools (e.g. a validation agent, once a validation service's
@@ -69,22 +69,22 @@ the Orchestrator to eventually drive the pipeline autonomously.
   `tools/pipeline_control.py`) already live inside this same service.
 
 ```
-main.py ──imports──> assistant.py, chat_log.py, clients.ai_layer_client, clients.integration_runner_client
-assistant.py ──imports──> chat_log.py, event_summarization.py, system_prompt.py, tools, tool_calling.py, clients.ai_layer_client, clients.integration_runner_client
-chat_log.py ──imports──> event_summarization.py, clients.integration_runner_client
+main.py ──imports──> assistant.py, chat_log.py, clients.ai_layer_client, clients.cicd_platform_builder_client
+assistant.py ──imports──> chat_log.py, event_summarization.py, system_prompt.py, tools, tool_calling.py, clients.ai_layer_client, clients.cicd_platform_builder_client
+chat_log.py ──imports──> event_summarization.py, clients.cicd_platform_builder_client
 event_summarization.py                                    (imports none of the above)
 system_prompt.py ──imports──> tools                       (stage_metadata(), lazily cached)
-tools/__init__.py ──imports──> tools.pipeline_control, tools.docs, clients.integration_runner_client
-tools/pipeline_control.py, tools/docs.py ──imports──> tool_calling.py, clients.integration_runner_client
+tools/__init__.py ──imports──> tools.pipeline_control, tools.docs, clients.cicd_platform_builder_client
+tools/pipeline_control.py, tools/docs.py ──imports──> tool_calling.py, clients.cicd_platform_builder_client
 tools/platforms.py ──imports──> tool_calling.py, clients.journal_client
 tool_calling.py                                            (imports none of the above)
 ```
 
-No import at all, in this production module graph, on `ai/integration_runner`'s Python internals,
+No import at all, in this production module graph, on `ai/cicd_platform_builder`'s Python internals,
 `ai/clients/retrieval_client.py`, or `ai/serialization_agent` — those all moved into
-`integration_runner`'s own container when it became a separate service (see
-`integration_runner/README.md`'s own module layout). The one exception is
-`tests/test_main.py`'s own test-isolation fixture, which does import `integration_runner`
+`cicd_platform_builder`'s own container when it became a separate service (see
+`cicd_platform_builder/README.md`'s own module layout). The one exception is
+`tests/test_main.py`'s own test-isolation fixture, which does import `cicd_platform_builder`
 directly to reset its run registry between tests — see [Test](#test) below for why that's a
 test-only convenience, not a production dependency.
 
@@ -92,26 +92,26 @@ test-only convenience, not a production dependency.
 
 There's one reply function, not a separate "narrator" and "judge": `assistant.react_to_event(event,
 history, use_tools=False)`. With no tools it can only comment on what happened (what
-`chat_log.py` calls automatically for every new raw event it notices from `integration_runner`);
+`chat_log.py` calls automatically for every new raw event it notices from `cicd_platform_builder`);
 given tools, it can also decide to act (what `accept_message()` calls for a human's free-form
 message). Giving it tools is the *only* difference between narrating and acting, same function,
 same system prompt, same dispatch code.
 
 The system prompt (`system_prompt.py`) and the tools (`tools/`) aren't hardcoded inside
 `assistant.py`/`tool_calling.py`: adding a new ability means adding one `tool_calling.Tool(...)`
-entry, referencing a real function (usually an `integration_runner_client` function directly),
+entry, referencing a real function (usually an `cicd_platform_builder_client` function directly),
 nothing else changes. A `Tool` bundles its schema and its real implementation as a single
 object, so there's no separate config file and implementation dict that could drift apart.
 
 A tool's optional `stages` key restricts when it's offered, only while the pipeline's current
 stage is in that list. The pipeline-control tools have no `stages` key, available regardless of
-stage. The docs-specific one is scoped to `stages: [docs]`, wrapping `integration_runner`'s own
+stage. The docs-specific one is scoped to `stages: [docs]`, wrapping `cicd_platform_builder`'s own
 `/docs/extend` endpoint, which in turn wraps `retrieval`'s real single-page fetch capability:
 
 - **`run_stage(context)`** — start the current stage running (in the background) with new input.
 - **`rerun_stage(hint=None, exclude_urls=None, max_pages=None, max_depth=None, force_refresh=None, mock=None)`**
   — redo the current stage, reusing its last context plus any constraints. Its schema takes no
-  `stage_id` at all, but `integration_runner`'s real `POST /rerun/{stage_id}` needs one in its
+  `stage_id` at all, but `cicd_platform_builder`'s real `POST /rerun/{stage_id}` needs one in its
   path, so this is one of the two tools with a real local wrapper (`tools/pipeline_control.py`'s
   `_rerun_stage_tool`, `start_pipeline`'s own `_start_pipeline_tool` below is the other): it
   reads the current stage fresh via `GET /status` first, the same real check a direct REST
@@ -119,7 +119,7 @@ stage. The docs-specific one is scoped to `stages: [docs]`, wrapping `integratio
   actually supplied. The optional parameters are real, structured docs-stage overrides the REST
   endpoint has always accepted (this schema just exposes them to the LLM too, so a
   chat-triggered rerun has the same real steering ability a direct REST/manual caller already
-  had) — `integration_runner` rejects them with a real error on any stage but
+  had) — `cicd_platform_builder` rejects them with a real error on any stage but
   `docs`, surfaced as this call's own `"result": {"error": ...}`. This REPLACES the docs stage's
   whole current output with a fresh crawl; it does not add to what's already there.
 - **`stage_result(stage_id, approved, correction=None)`** — record a review decision; approving
@@ -149,7 +149,7 @@ stage. The docs-specific one is scoped to `stages: [docs]`, wrapping `integratio
   replace or redo the crawl (use `rerun_stage` for that); only valid while docs is still
   pending, not yet approved.
 
-Because every tool that starts a stage running goes through `integration_runner`'s own REST
+Because every tool that starts a stage running goes through `cicd_platform_builder`'s own REST
 endpoints, the same background-thread path a direct REST call uses, answering a message never
 blocks for a stage's duration. It can still take minutes: the model may call several tools in a
 row, and `add_page_to_docs` fetches a whole page. So `POST /message` does not wait for the answer.
@@ -163,7 +163,7 @@ Answering a message has two steps, both in `assistant.py`:
    tool call as its own `tool_called` turn (see [The chat log](#the-chat-log-chat_logpy) below for
    why), then the reply as a `"message"` turn. For a tool that starts a stage running, the call's
    result is `{"status": "started", "stage": ...}`; the stage's output shows up in `GET /events`
-   once `integration_runner`'s background thread finishes. If answering fails, it records a
+   once `cicd_platform_builder`'s background thread finishes. If answering fails, it records a
    `message_failed` turn with the error instead. Either way it then marks the reply as done.
 
 `POST /message` runs step 1, answers `202`, and runs step 2 after the response has gone out. The
@@ -182,18 +182,18 @@ without the answer. There is no way to cancel an answer. It can last up to the L
 
 A hallucinated/unknown tool name doesn't crash the answer, that step's `"result"` becomes
 `{"error": "Unknown tool: <name>"}` instead. A tool call that WOULD mutate state while
-`integration_runner` is busy gets the real `409` surfaced the same way, in that step's own
+`cicd_platform_builder` is busy gets the real `409` surfaced the same way, in that step's own
 `"result"`. `/message` itself has no stage-busy guard (unlike every other mutating endpoint below): a
 message that doesn't need a tool should still get a reply even while a stage is running.
 
 ## The chat log (`chat_log.py`)
 
-`integration_runner` produces raw pipeline facts and knows nothing about chat or narration —
+`cicd_platform_builder` produces raw pipeline facts and knows nothing about chat or narration —
 deliberately: a human clicking a button and an LLM calling a tool are indistinguishable to it.
 This module is the one place that turns those facts into a running conversation, per run:
 
 1. **`GET /events`** (via `chat_log.get_events()`) fetches only the raw events of a run that this
-   chat has not seen, not the run's whole history, from `integration_runner`, and immediately,
+   chat has not seen, not the run's whole history, from `cicd_platform_builder`, and immediately,
    synchronously, mirrors them into this run's own `ChatLog` (an ordered, append-only list) —
    visible on this very call, even before any comment exists.
 2. Only the **newest** of those new events gets a comment (a real LLM call), so there is no backlog:
@@ -210,15 +210,15 @@ This module is the one place that turns those facts into a running conversation,
    reply) are appended directly to the same `ChatLog`, under the same lock. That makes it one merged,
    ordered transcript per run, not separate streams stitched together after the fact.
 
-An earlier design considered merging `integration_runner`'s raw events with locally generated
+An earlier design considered merging `cicd_platform_builder`'s raw events with locally generated
 narration by sorting on `timestamp`. Rejected: a narration's timestamp comes from this process's
-clock, the raw event's from `integration_runner`'s — real clock skew between the two containers
+clock, the raw event's from `cicd_platform_builder`'s — real clock skew between the two containers
 could sort a comment before the thing it's commenting on. Keeping one single, local, append-only
 list per run side-steps that entirely.
 
 Each run's chat is kept in the journal, as a history of kind `chats` per run: the chat's turns are
 its events. `chat_store.py` sends the journal only what is new, through `clients/journal_client.py`.
-The chats are loaded when the service starts. They include how many of `integration_runner`'s events
+The chats are loaded when the service starts. They include how many of `cicd_platform_builder`'s events
 are already in the chat, so after a restart nothing is mirrored or narrated twice. An event whose
 narration was still being written when the service stopped is not narrated afterwards. A run with
 no saved chat has all its events mirrored at its first poll, and only the newest is commented on. If the journal cannot be reached, that is logged once and
@@ -227,10 +227,10 @@ the chat goes on in memory. The next save that gets through sends everything sin
 ## API endpoints (`main.py`)
 
 The service starts at [http://localhost:8001](http://localhost:8001) (port 8000 is `ai-layer`'s,
-8050 is `integration_runner`'s).
+8050 is `cicd_platform_builder`'s).
 
 Every endpoint below that runs a stage returns `202` and starts the work running in the
-background on `integration_runner`'s side, it does not wait for the stage to finish. Poll
+background on `cicd_platform_builder`'s side, it does not wait for the stage to finish. Poll
 `GET /events` to see progress. A downstream failure surfaces as a `call_failed` event via
 `GET /events`, not an HTTP `500`. `500` is reserved for a genuine unhandled server bug. A chat
 message is answered the same way: `POST /message` returns `202`, and the answer, or a
@@ -239,8 +239,8 @@ message is answered the same way: `POST /message` returns `202`, and the answer,
 ### `POST /start`
 
 Resets the pipeline and starts the first stage (`docs`) running against a platform description
-and its real documentation URL. `409` if a stage is currently running (`integration_runner`'s
-own busy guard, surfaced here via the shared `IntegrationRunnerError` handler).
+and its real documentation URL. `409` if a stage is currently running (`cicd_platform_builder`'s
+own busy guard, surfaced here via the shared `CicdPlatformBuilderError` handler).
 
 `hint`, `exclude_urls`, `max_pages`, `max_depth`, and `force_refresh` are optional, the same real
 retrieval parameters `/rerun/docs`'s `overrides` accepts. `mock` is also optional: when set, the
@@ -294,7 +294,7 @@ Response:
 
 ### `GET /runs`
 
-Every run, newest first, proxying `integration_runner`'s own `GET /runs`.
+Every run, newest first, proxying `cicd_platform_builder`'s own `GET /runs`.
 
 ### `DELETE /runs/{run_id}`
 
@@ -308,11 +308,11 @@ match the current pending stage, or if `correction` is missing on a rejection; `
 
 Request (approve): `{ "approved": true }` → Response (`202`): `{ "status": "started", "stage": "psm" }`
 (or `200`, `{ "status": "complete" }`, on the last stage) — **unless** the newly-current stage has
-a real, UI-editable prompt config a human should get to review before its first real attempt fires
-(`integration_runner`'s own `_REQUIRES_MANUAL_START`, today just `psm`), in which case the response
+a real, UI-editable prompt constraints a human should get to review before its first real attempt fires
+(`cicd_platform_builder`'s own `_REQUIRES_MANUAL_START`, today just `psm`), in which case the response
 is `200`, `{ "status": "advanced_pending", "stage": "psm" }`: the stage is now current, but nothing
 runs until a real `POST /rerun/{stage_id}` starts it (the panel's own "Generate" action). See
-[`ai/integration_runner`](../integration_runner)'s own "The manual-start pause" for the full
+[`ai/cicd_platform_builder`](../cicd_platform_builder)'s own "The manual-start pause" for the full
 mechanism.
 
 Request (reject): `{ "approved": false, "correction": "Include a lint stage before build" }` →
@@ -323,7 +323,7 @@ Response (`200`, nothing started): `{ "status": "rerun", "stage": "psm" }`.
 Starts the current pending stage running again, reusing its last context and picking up any
 constraints recorded since then, unless overrides are given — also the real trigger for a stage
 that's pending a manual start (above), called with no overrides. `400` on stage mismatch, or an
-override key the current stage doesn't recognize (`integration_runner`'s own
+override key the current stage doesn't recognize (`cicd_platform_builder`'s own
 `_STAGE_OVERRIDE_KEYS`, today `docs` and `psm`); `409` if busy.
 
 ### `POST /message`
@@ -388,14 +388,14 @@ journal, like the `purge_platform` chat tool. The journal's refusal is passed on
 reason: `404` for an unknown platform or version, `409` for a platform that came with the stack.
 `502` means the journal could not be reached.
 
-## Prompt-config and run-introspection endpoints
+## Prompt-constraints and run-introspection endpoints
 
-Every endpoint under `/psm/prompt-config/...`, `/atl/prompt-config/...`,
-`/acceleo/prompt-config/...` (each service's `available-files`/`promote-constraints`/
+Every endpoint under `/psm/prompt-constraints/...`, `/atl/prompt-constraints/...`,
+`/acceleo/prompt-constraints/...` (each service's `available-files`/`promote-constraints`/
 `attachment-uploads` too), `/runs/{run_id}/manifest`, `/runs/{run_id}/evolution`, and `/runs/{run_id}/{stage}/{attempt}` is a
-one-line proxy into the matching `clients/integration_runner_client.py` function, same shape as
+one-line proxy into the matching `clients/cicd_platform_builder_client.py` function, same shape as
 `/review/{stage_id}` above, with no logic of its own beyond the HTTP call (the manifest and evolution routes also answer 502 when the run's history cannot be reached), and no per-endpoint
-documentation duplicated here. See [`ai/integration_runner`](../integration_runner)'s own README
+documentation duplicated here. See [`ai/cicd_platform_builder`](../cicd_platform_builder)'s own README
 for the full endpoint list and what each one actually does; the path and request/response shape
 are identical here, this service just sits in front of it.
 
@@ -405,17 +405,17 @@ are identical here, this service just sits in front of it.
 pip install -r requirements.txt
 ```
 
-`AI_LAYER_URL`, `INTEGRATION_RUNNER_URL` and `JOURNAL_URL` are required settings with no default: Docker
+`AI_LAYER_URL`, `CICD_PLATFORM_BUILDER_URL` and `JOURNAL_URL` are required settings with no default: Docker
 Compose sets them for the container. Running outside Docker, export them first (uvicorn does not read
 `.env.example`), and run the journal first: chats are kept there. Without a setting the service
 stops at start and names it.
 
-This service's production code has no import on `ai-layer`'s or `integration_runner`'s source,
+This service's production code has no import on `ai-layer`'s or `cicd_platform_builder`'s source,
 only real HTTP calls to each (see [Test](#test) below for the one test-only exception). It does
 need both actually *running* and reachable: narration, `accept_message()`'s
 routing decision, and `/providers` all call `ai-layer`'s `/chat`/`/providers` directly; every
 other real capability (running a stage, reviewing it, adding a page to the docs stage's output)
-is a real HTTP call to `integration_runner`.
+is a real HTTP call to `cicd_platform_builder`.
 
 ## Run
 
@@ -433,14 +433,14 @@ cd orchestrator
 pytest
 ```
 
-No real network calls: `clients.ai_layer_client`'s and `clients.integration_runner_client`'s
+No real network calls: `clients.ai_layer_client`'s and `clients.cicd_platform_builder_client`'s
 httpx calls are mocked. `tests/test_main.py` is the one file that goes further — it routes
-`integration_runner_client`'s calls to a REAL, in-process `integration_runner.main.app` via
-`httpx.ASGITransport`, exercising `integration_runner`'s actual validation/busy-guard code, not
-a hand-mocked guess at what it would say. Its `real_integration_runner` fixture also imports
-`integration_runner.runs` directly, to reset its run registry between tests — the same
-test-isolation pattern `integration_runner`'s own test suite uses on itself. This is the one
-place this service's test code imports `integration_runner`'s Python internals: it exists only
+`cicd_platform_builder_client`'s calls to a REAL, in-process `cicd_platform_builder.main.app` via
+`httpx.ASGITransport`, exercising `cicd_platform_builder`'s actual validation/busy-guard code, not
+a hand-mocked guess at what it would say. Its `real_cicd_platform_builder` fixture also imports
+`cicd_platform_builder.runs` directly, to reset its run registry between tests — the same
+test-isolation pattern `cicd_platform_builder`'s own test suite uses on itself. This is the one
+place this service's test code imports `cicd_platform_builder`'s Python internals: it exists only
 to give each test a clean run registry, every actual assertion still goes through the real
 ASGI-routed HTTP call above, never a direct internals call.
 
@@ -456,8 +456,8 @@ ASGI-routed HTTP call above, never a direct internals call.
 - **`tests/test_tools.py`** — `tools/`'s aggregation, stage-scoping, and caching; the
   `rerun_stage` wrapper's real behavior.
 - **`tests/test_main.py`** — every endpoint above, against a real in-process
-  `integration_runner` (see above) plus mocked `ai_layer_client`.
+  `cicd_platform_builder` (see above) plus mocked `ai_layer_client`.
 
-`ai-layer`'s and `integration_runner`'s own test suites are separate and cover only their own
+`ai-layer`'s and `cicd_platform_builder`'s own test suites are separate and cover only their own
 endpoints, run each from its own directory, not together (each project has its own `main.py`,
 running them in one pytest session causes a module-name collision).

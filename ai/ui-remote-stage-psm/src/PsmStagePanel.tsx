@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { AttemptsBrowser, Button, CodeBlock, PromptBuilder, StageInfoNote, StatusPill } from "design-system"
-import type { PromptBuilderManifest, PromptConfig } from "design-system"
+import type { PromptBuilderManifest, PromptConstraints } from "design-system"
 import "design-system/integration.css"
 import type { StagePanelProps } from "orchestrator-types"
 import { platformDescriptionFromEvents } from "./stageEvents"
@@ -47,7 +47,7 @@ const COMPARISON_MANIFEST: PromptBuilderManifest = {
 // independently, without touching them.
 //
 // Unlike every other stage, psm's real backend (see
-// integration_runner/stages/psm/agent.py) returns structured extras
+// cicd_platform_builder/stages/psm/agent.py) returns structured extras
 // alongside the plain output string: the exact prompt actually used, plus
 // either a validation result (Generation Agent) or gap suggestions
 // (Knowledge Agent). The prompt itself is now shown via the full
@@ -64,9 +64,9 @@ export function PsmStagePanel({
   onBack,
   readOnly = false,
   stageDetail = null,
-  onLoadPromptConfig,
-  onSavePromptConfig,
-  onPreviewPromptConfig,
+  onLoadPromptConstraints,
+  onSavePromptConstraints,
+  onPreviewPromptConstraints,
   onListAvailableFiles,
   onUploadAttachmentFile,
   onResolvePsmMode,
@@ -131,9 +131,9 @@ export function PsmStagePanel({
   // comparison mode instead once Generate is clicked.
   const activeManifest = mode === "knowledge" ? COMPARISON_MANIFEST : GENERATION_MANIFEST
 
-  const promptBuilder = onLoadPromptConfig &&
-    onSavePromptConfig &&
-    onPreviewPromptConfig &&
+  const promptBuilder = onLoadPromptConstraints &&
+    onSavePromptConstraints &&
+    onPreviewPromptConstraints &&
     onLoadPromptHistory &&
     onDiffPromptVersions &&
     onRestorePromptVersion &&
@@ -145,9 +145,9 @@ export function PsmStagePanel({
         manifest={activeManifest}
         readOnly={readOnly}
         callbacks={{
-          onLoad: () => onLoadPromptConfig(activeManifest.name),
-          onSave: (config, options) => onSavePromptConfig(activeManifest.name, config as PromptConfig, options),
-          onPreview: (config) => onPreviewPromptConfig(activeManifest.name, config),
+          onLoad: () => onLoadPromptConstraints(activeManifest.name),
+          onSave: (config, options) => onSavePromptConstraints(activeManifest.name, config as PromptConstraints, options),
+          onPreview: (config) => onPreviewPromptConstraints(activeManifest.name, config),
           onListAvailableFiles,
           onUploadFile: onUploadAttachmentFile,
           onLoadHistory: () => onLoadPromptHistory(activeManifest.name),

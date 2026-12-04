@@ -1,6 +1,6 @@
 """The PSM stage's single real entrypoint: routes between the two distinct
 PSM capabilities this service has, rather than exposing them as two
-endpoints integration_runner has to choose between. The routing decision
+endpoints cicd_platform_builder has to choose between. The routing decision
 (does the target platform already have a real .ecore?) belongs here, since
 this module already owns META_MODELS_DIR/the platform->metamodel mapping via
 comparison.py.
@@ -15,7 +15,7 @@ comparison.py.
 from dataclasses import asdict
 from pathlib import Path
 
-from generation_toolkit.prompt_config import resolution as prompt_resolution
+from generation_toolkit.prompt_constraints import resolution as prompt_resolution
 
 import prompt_settings
 from comparison import COMPARISON_CONFIG_NAME, compare, files_root, resolve_platform_metamodel

@@ -3,16 +3,16 @@ assistant.py unit tests: react_to_event() (narration) and accept_message()
 plus the answer step it returns (a human's free-form message, the
 tools-enabled path through the SAME react_to_event() — there is no separate
 "judge"). No real API calls — clients/ai_layer_client.chat and
-clients/integration_runner_client's functions are mocked directly: tool
-dispatch just needs integration_runner_client's own functions (review,
+clients/cicd_platform_builder_client's functions are mocked directly: tool
+dispatch just needs cicd_platform_builder_client's own functions (review,
 rerun_stage, add_constraint, start_stage_run, start_pipeline) to report
 whatever result the test cares about, since assistant.py never touches
-integration_runner's Python internals at all.
+cicd_platform_builder's Python internals at all.
 
 Tests verify:
   1. Answering calls chat() with tools/tool_choice="auto" and the current
      stage baked into the system prompt, dispatches whatever tool call(s)
-     the LLM returns to the real integration_runner_client functions
+     the LLM returns to the real cicd_platform_builder_client functions
      (including a multi-call add_constraint -> rerun_stage sequence, a
      stage_result approval, and a start_pipeline call), reports
      {"tool_called", "result", "steps"} on success, {"tool_called": None,
@@ -35,7 +35,7 @@ import assistant
 import chat_log
 import tool_calling
 import tools
-from clients import ai_layer_client, integration_runner_client
+from clients import ai_layer_client, cicd_platform_builder_client
 from helpers import ok_response, tool_call, tool_response
 
 
@@ -49,7 +49,7 @@ def _status(run_id="test-run", current_stage="docs", model=None, busy=False):
 
 
 def test_a_message_calls_chat_with_tools_and_current_stage_in_system_prompt():
-    with patch.object(integration_runner_client, "get_status", return_value=_status(current_stage="atl")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(current_stage="atl")):
         with patch.object(ai_layer_client, "chat", return_value=ok_response("Sure, one moment.")) as mock_chat:
             _send("what's the status?")
 
@@ -67,7 +67,7 @@ def test_a_message_calls_chat_with_tools_and_current_stage_in_system_prompt():
 
 def test_a_message_returns_clarification_when_llm_calls_no_tool():
     response = tool_response(None, content="Could you clarify which stage you mean?")
-    with patch.object(integration_runner_client, "get_status", return_value=_status()):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status()):
         with patch.object(ai_layer_client, "chat", return_value=response) as mock_chat:
             result = _send("hello there")
 
@@ -82,7 +82,7 @@ def test_a_message_returns_clarification_when_llm_calls_no_tool():
 
 def test_a_message_falls_back_to_generic_clarification_when_llm_gives_no_text_either():
     response = tool_response(None, content=None)
-    with patch.object(integration_runner_client, "get_status", return_value=_status()):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status()):
         with patch.object(ai_layer_client, "chat", return_value=response):
             result = _send("???")
 
@@ -92,7 +92,7 @@ def test_a_message_falls_back_to_generic_clarification_when_llm_gives_no_text_ei
 
 def test_a_message_records_the_human_message_and_reply_as_chat_turns():
     response = tool_response(None, content="Sure, one moment.")
-    with patch.object(integration_runner_client, "get_status", return_value=_status(run_id="run-1")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(run_id="run-1")):
         with patch.object(ai_layer_client, "chat", return_value=response):
             _send("what's the status?")
 
@@ -110,9 +110,9 @@ def test_a_message_records_the_human_message_and_reply_as_chat_turns():
 
 def test_a_message_dispatches_single_rerun_stage_tool_call():
     stub = tool_response([tool_call("rerun_stage", {})])
-    with patch.object(integration_runner_client, "get_status", return_value=_status(current_stage="psm")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(current_stage="psm")):
         with patch.object(ai_layer_client, "chat", return_value=stub):
-            with patch.object(integration_runner_client, "rerun_stage", return_value={"status": "started", "stage": "psm"}) as mock_rerun:
+            with patch.object(cicd_platform_builder_client, "rerun_stage", return_value={"status": "started", "stage": "psm"}) as mock_rerun:
                 result = _send("redo the psm stage")
 
     mock_rerun.assert_called_once_with("psm", {})
@@ -129,10 +129,10 @@ def test_a_message_dispatches_add_constraint_then_rerun_stage_for_inline_correct
         tool_call("add_constraint", {"stage": "atl", "constraint": "Add a lint step"}),
         tool_call("rerun_stage", {}),
     ])
-    with patch.object(integration_runner_client, "get_status", return_value=_status(current_stage="atl")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(current_stage="atl")):
         with patch.object(ai_layer_client, "chat", return_value=stub):
-            with patch.object(integration_runner_client, "add_constraint", return_value={"status": "recorded", "stage": "atl"}) as mock_add:
-                with patch.object(integration_runner_client, "rerun_stage", return_value={"status": "started", "stage": "atl"}) as mock_rerun:
+            with patch.object(cicd_platform_builder_client, "add_constraint", return_value={"status": "recorded", "stage": "atl"}) as mock_add:
+                with patch.object(cicd_platform_builder_client, "rerun_stage", return_value={"status": "started", "stage": "atl"}) as mock_rerun:
                     result = _send("the ATL stage output is wrong, please redo it with a lint step added")
 
     mock_add.assert_called_once_with(stage="atl", constraint="Add a lint step")
@@ -144,9 +144,9 @@ def test_a_message_dispatches_add_constraint_then_rerun_stage_for_inline_correct
 
 def test_a_message_dispatches_stage_result_approve_tool_call():
     stub = tool_response([tool_call("stage_result", {"stage_id": "psm", "approved": True})])
-    with patch.object(integration_runner_client, "get_status", return_value=_status(current_stage="psm")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(current_stage="psm")):
         with patch.object(ai_layer_client, "chat", return_value=stub):
-            with patch.object(integration_runner_client, "review", return_value={"status": "started", "stage": "atl"}) as mock_review:
+            with patch.object(cicd_platform_builder_client, "review", return_value={"status": "started", "stage": "atl"}) as mock_review:
                 result = _send("the psm output looks good, approve it")
 
     mock_review.assert_called_once_with(stage_id="psm", approved=True)
@@ -159,10 +159,10 @@ def test_a_message_dispatches_start_pipeline_tool_call():
         "platform_description": "GitLab CI with YAML pipelines",
         "seed_url": "https://docs.gitlab.com/ci/yaml/",
     })])
-    with patch.object(integration_runner_client, "get_status", return_value=_status(current_stage="psm")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(current_stage="psm")):
         with patch.object(ai_layer_client, "chat", return_value=stub):
             with patch.object(
-                integration_runner_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
+                cicd_platform_builder_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
             ) as mock_start:
                 result = _send("let's do this for GitLab instead")
 
@@ -180,10 +180,10 @@ def test_a_message_dispatches_start_pipeline_tool_call_with_mock_and_model():
         "model": "gemini-flash",
         "mock": True,
     })])
-    with patch.object(integration_runner_client, "get_status", return_value=_status(current_stage="psm")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(current_stage="psm")):
         with patch.object(ai_layer_client, "chat", return_value=stub):
             with patch.object(
-                integration_runner_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
+                cicd_platform_builder_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
             ) as mock_start:
                 _send("start a mock run for GitLab instead")
 
@@ -194,7 +194,7 @@ def test_a_message_dispatches_start_pipeline_tool_call_with_mock_and_model():
 
 def test_a_message_records_error_for_unknown_tool_call_without_crashing():
     stub = tool_response([tool_call("delete_everything", {})])
-    with patch.object(integration_runner_client, "get_status", return_value=_status()):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status()):
         with patch.object(ai_layer_client, "chat", return_value=stub):
             result = _send("do something weird")
 
@@ -207,7 +207,7 @@ def test_react_to_event_without_tools_only_narrates_and_never_dispatches():
     # Even if the mocked LLM tries to return a tool call, react_to_event
     # never passes tools=, so there's nothing for the real API to honor;
     # this asserts the call itself carries no tools/tool_choice kwargs.
-    with patch.object(integration_runner_client, "get_status", return_value=_status()):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status()):
         with patch.object(ai_layer_client, "chat", return_value=ok_response("Fetching docs now.")) as mock_chat:
             result = assistant.react_to_event(event, [])
 
@@ -226,7 +226,7 @@ def test_react_to_event_describes_the_events_own_stage_not_a_stale_live_one():
     # the time this call happens) - conflating the two previously produced
     # narration that named the wrong stage.
     event = {"type": "review_approved", "stage": "pim", "data": {}, "timestamp": 1.0}
-    with patch.object(integration_runner_client, "get_status", return_value=_status(current_stage="psm")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(current_stage="psm")):
         with patch.object(ai_layer_client, "chat", return_value=ok_response("Noted.")) as mock_chat:
             assistant.react_to_event(event, [])
 
@@ -237,7 +237,7 @@ def test_react_to_event_describes_the_events_own_stage_not_a_stale_live_one():
 
 def test_accept_message_records_the_turn_and_waits_to_answer_until_called():
     response = tool_response(None, content="Sure, one moment.")
-    with patch.object(integration_runner_client, "get_status", return_value=_status(run_id="run-1")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(run_id="run-1")):
         with patch.object(ai_layer_client, "chat", return_value=response) as mock_chat:
             answer = assistant.accept_message("what's the status?")
             chat = chat_log.get_chat_log("run-1")
@@ -254,7 +254,7 @@ def test_accept_message_records_the_turn_and_waits_to_answer_until_called():
 
 def test_accept_message_refuses_a_second_message_until_the_first_is_answered():
     response = tool_response(None, content="Done.")
-    with patch.object(integration_runner_client, "get_status", return_value=_status(run_id="run-1")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(run_id="run-1")):
         with patch.object(ai_layer_client, "chat", return_value=response):
             answer = assistant.accept_message("first")
             with pytest.raises(chat_log.ReplyInProgressError):
@@ -270,7 +270,7 @@ def test_a_second_message_is_refused_even_on_another_run():
     # The answer's tools act on whichever run is current, so the guard is
     # for the whole Orchestrator, not per run.
     statuses = iter([_status(run_id="run-1"), _status(run_id="run-2")])
-    with patch.object(integration_runner_client, "get_status", side_effect=lambda: next(statuses)):
+    with patch.object(cicd_platform_builder_client, "get_status", side_effect=lambda: next(statuses)):
         assistant.accept_message("first")
         with pytest.raises(chat_log.ReplyInProgressError):
             assistant.accept_message("second")
@@ -279,7 +279,7 @@ def test_a_second_message_is_refused_even_on_another_run():
 
 
 def test_accept_message_records_a_failed_answer_and_frees_the_run_for_the_next_message():
-    with patch.object(integration_runner_client, "get_status", return_value=_status(run_id="run-1")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(run_id="run-1")):
         with patch.object(ai_layer_client, "chat", side_effect=RuntimeError("all providers exhausted")):
             result = assistant.accept_message("hello")()
 
@@ -297,7 +297,7 @@ def test_the_run_reports_replying_through_events_while_the_answer_runs():
         seen.append(chat_log.replying())
         return tool_response(None, content="Done.")
 
-    with patch.object(integration_runner_client, "get_status", return_value=_status(run_id="run-1")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(run_id="run-1")):
         with patch.object(ai_layer_client, "chat", side_effect=chat_while_watching):
             _send("hello")
 
@@ -306,7 +306,7 @@ def test_the_run_reports_replying_through_events_while_the_answer_runs():
 
 
 def test_a_message_that_cannot_be_recorded_does_not_leave_the_run_replying():
-    with patch.object(integration_runner_client, "get_status", return_value=_status(run_id="run-1")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(run_id="run-1")):
         with patch.object(chat_log, "summarize_history", side_effect=RuntimeError("bad history")):
             with pytest.raises(RuntimeError):
                 assistant.accept_message("hello")
@@ -320,10 +320,10 @@ def test_an_answer_that_started_a_new_run_is_also_recorded_in_that_run():
         "platform_description": "GitLab CI", "seed_url": "https://docs.gitlab.com/ee/ci/",
     })], content="Started a new run.")
     statuses = iter([_status(run_id="old-run"), _status(run_id="old-run"), _status(run_id="new-run")])
-    with patch.object(integration_runner_client, "get_status", side_effect=lambda: next(statuses)):
+    with patch.object(cicd_platform_builder_client, "get_status", side_effect=lambda: next(statuses)):
         with patch.object(ai_layer_client, "chat", return_value=stub):
             with patch.object(
-                integration_runner_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
+                cicd_platform_builder_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
             ):
                 _send("start over for GitLab")
 
@@ -335,7 +335,7 @@ def test_an_answer_is_not_copied_into_a_run_it_did_not_start():
     # The run changed while the answer ran (someone pressed Restart), but the
     # answer itself started nothing: the new run's chat stays its own.
     statuses = iter([_status(run_id="old-run"), _status(run_id="old-run"), _status(run_id="restarted-run")])
-    with patch.object(integration_runner_client, "get_status", side_effect=lambda: next(statuses)):
+    with patch.object(cicd_platform_builder_client, "get_status", side_effect=lambda: next(statuses)):
         with patch.object(ai_layer_client, "chat", return_value=tool_response(None, content="Here's the status.")):
             _send("how is it going?")
 
@@ -344,7 +344,7 @@ def test_an_answer_is_not_copied_into_a_run_it_did_not_start():
 
 
 def test_a_failure_after_the_model_answered_is_recorded_and_frees_the_run():
-    with patch.object(integration_runner_client, "get_status", return_value=_status(run_id="run-1")):
+    with patch.object(cicd_platform_builder_client, "get_status", return_value=_status(run_id="run-1")):
         with patch.object(ai_layer_client, "chat", return_value=tool_response(None, content="Done.")):
             with patch.object(assistant, "_reply_events", side_effect=RuntimeError("bad reply")):
                 result = _send("hello")

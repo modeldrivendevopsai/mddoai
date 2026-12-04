@@ -11,10 +11,10 @@ folder-boundaries section for the `ui-` naming convention.
 ## What this exposes
 
 `PsmStagePanel` — the psm stage's own real screen: before a first attempt exists, a real "initial
-screen" (`design-system`'s `PromptBuilder`, editing the real, UI-editable prompt config this
-stage's own generation call resolves — see `ai/psm_agent`'s "Prompt configuration") with a
+screen" (`design-system`'s `PromptBuilder`, editing the real, UI-editable prompt constraints this
+stage's own generation call resolves — see `ai/psm_agent`'s "Prompt constraints") with a
 "Generate" action, since psm is one of the pipeline's manual-start stages (see
-`ai/integration_runner/README.md`'s "The manual-start pause") — nothing runs until a human
+`ai/cicd_platform_builder/README.md`'s "The manual-start pause") — nothing runs until a human
 reviews, and possibly edits, that config first. Once a result exists, the usual output/
 validation/correction review, plus `design-system`'s `AttemptsBrowser` for every real, persisted
 past draft of this stage, drawn as a row of boxes (tries, and chips for the rules),
@@ -40,7 +40,7 @@ environment (see `vite.config.ts`'s own `dts: false` comment), and hand-syncing 
 real drift, see `ai/orchestrator-types/README.md`.
 
 Contract used here: `StagePanelProps`, `StageId`, `OrchestratorEvent`. The prompt-builder/attempts
-shapes themselves (`PromptConfig`, `PromptBuilderManifest`, ...) come from `design-system`, not
+shapes themselves (`PromptConstraints`, `PromptBuilderManifest`, ...) come from `design-system`, not
 `orchestrator-types` — that package deliberately stays backend-agnostic (see its own README).
 
 ## Design system

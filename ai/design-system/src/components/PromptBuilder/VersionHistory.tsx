@@ -2,13 +2,13 @@ import { useEffect, useState } from "react"
 import { Button } from "../Button"
 import { StatusPill } from "../StatusPill"
 import { SHIPPED_DEFAULT_VERSION } from "./types"
-import type { Attachment, ChangedAttachment, PromptConfig, PromptDiff, PromptDiffLine } from "./types"
+import type { Attachment, ChangedAttachment, PromptConstraints, PromptDiff, PromptDiffLine } from "./types"
 
 interface VersionHistoryProps {
   onLoadHistory: () => Promise<string[]>
   onDiffVersions: (versionA: string, versionB: string) => Promise<PromptDiff>
-  onRestoreVersion: (version: string) => Promise<PromptConfig>
-  onRestored: (config: PromptConfig) => void
+  onRestoreVersion: (version: string) => Promise<PromptConstraints>
+  onRestored: (config: PromptConstraints) => void
   // The version id this document's own current draft was loaded from or
   // last saved as (see PromptBuilder's own config._version) - defaults to
   // SHIPPED_DEFAULT_VERSION, since a config nobody has ever saved yet is
@@ -20,7 +20,7 @@ interface VersionHistoryProps {
 }
 
 // A real saved version's id is an ISO-sortable UTC timestamp plus a random
-// suffix (see generation_toolkit.prompt_config.storage.save_config) - a
+// suffix (see generation_toolkit.prompt_constraints.storage.save_config) - a
 // human comparing "an hour ago" against a raw microsecond-precision UTC
 // string shouldn't have to do that math themselves. Parses just the
 // timestamp prefix and renders it in the browser's own local time; falls
@@ -310,7 +310,7 @@ function DiffResult({ diff, diffPair }: { diff: PromptDiff; diffPair: { a: strin
   )
 }
 
-// Every save (generation_toolkit.prompt_config.storage.save_config) keeps
+// Every save (generation_toolkit.prompt_constraints.storage.save_config) keeps
 // an immutable snapshot - this lists them, diffs two selected ones (a real
 // structural, line-by-line diff, computed server-side, not a raw text diff
 // of the whole file), and restores one back over the live file. Current and

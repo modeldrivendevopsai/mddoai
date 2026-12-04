@@ -14,10 +14,10 @@ from generation_toolkit.attachments.files import PathSegmentError
 
 from comparison import compare, resolve_platform_metamodel
 from psm_flow import run as run_psm_flow
-from routes import files, prompt_config, uploads
+from routes import files, prompt_constraints, uploads
 
 app = FastAPI(title="MDDOAI PSM Agent")
-app.include_router(prompt_config.router)
+app.include_router(prompt_constraints.router)
 app.include_router(files.router)
 app.include_router(uploads.router)
 
@@ -25,9 +25,9 @@ app.include_router(uploads.router)
 @app.exception_handler(PathSegmentError)
 def _path_segment_error_handler(request: Request, exc: PathSegmentError) -> JSONResponse:
     # A real, user-suppliable name/version route parameter failed
-    # generation_toolkit.prompt_config's own path-safety validation - a
+    # generation_toolkit.prompt_constraints's own path-safety validation - a
     # real 400 (bad request), not an unhandled 500, registered once here
-    # rather than a try/except repeated in every prompt_config.py handler.
+    # rather than a try/except repeated in every prompt_constraints.py handler.
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
@@ -50,7 +50,7 @@ class PsmRequest(BaseModel):
     # The per-run "Mock" override (same opt-in as docs_stage's own
     # context["mock"]) - skips the real, slow, billed LLM call on the
     # generation branch only, in favor of a fixed already-valid artifact,
-    # while still resolving the real prompt config and running the real
+    # while still resolving the real prompt constraints and running the real
     # validator-agent call. See generation.py's generate() docstring.
     mock: bool = False
 

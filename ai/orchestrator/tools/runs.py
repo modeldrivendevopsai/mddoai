@@ -3,7 +3,7 @@ delete a past one. Both make the same calls the GET /runs and DELETE /runs route
 make, so the chat does exactly what the sidebar's button does. Not tied to a
 stage: a run's history outlives its stages."""
 import tool_calling
-from clients import integration_runner_client
+from clients import cicd_platform_builder_client
 from run_removal import remove_run
 
 
@@ -13,7 +13,7 @@ def list_runs() -> dict:
     return {
         "runs": [
             {key: run[key] for key in ("run_id", "platform_name", "current_stage", "is_current", "started_at")}
-            for run in integration_runner_client.list_runs()
+            for run in cicd_platform_builder_client.list_runs()
         ]
     }
 

@@ -11,7 +11,7 @@ from .attempts import AttemptStore
 from .histories import HistoryStore
 from .pipelines import PipelineStore
 from .platforms import PlatformStore
-from .prompt_configs import PromptConfigStore
+from .prompt_constraints import PromptConstraintsStore
 from .uploads import UploadStore
 
 # The kinds of history, each in its own folder.
@@ -27,7 +27,7 @@ class Stores:
     histories: dict[str, HistoryStore]
     attempts: AttemptStore
     platforms: PlatformStore
-    prompt_configs: PromptConfigStore
+    prompt_constraints: PromptConstraintsStore
     uploads: UploadStore
     pipelines: PipelineStore
 
@@ -75,7 +75,7 @@ def build_stores(folders: Folders) -> Stores:
         },
         attempts=AttemptStore(folders.runs),
         platforms=PlatformStore(folders.platforms),
-        prompt_configs=PromptConfigStore(folders.prompts, settings.MAX_PROMPT_VERSIONS),
+        prompt_constraints=PromptConstraintsStore(folders.prompts, settings.MAX_PROMPT_VERSIONS),
         uploads=UploadStore(folders.attachments, settings.MAX_UPLOAD_BYTES),
         pipelines=PipelineStore(folders.pipelines, settings.MAX_PIPELINES),
     )

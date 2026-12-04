@@ -100,7 +100,7 @@ export default defineConfig({
         target: process.env.VITE_GENERATOR_PROXY_TARGET || 'http://localhost:8100',
         rewrite: (path) => path.replace(/^\/generator-api/, ''),
         // Publishing a platform stores code that runs on every later
-        // generation, so only integration_runner may do it. Matched on the
+        // generation, so only cicd_platform_builder may do it. Matched on the
         // raw path, so an encoded spelling is refused too.
         bypass: (req) => {
           if (req.method === 'GET' || req.method === 'HEAD') return undefined

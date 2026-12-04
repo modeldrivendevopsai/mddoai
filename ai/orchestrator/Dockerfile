@@ -1,6 +1,6 @@
 # Build context is set to ai/ (not ./orchestrator) in docker-compose.yml,
 # so this can reach the shared clients/ package (HTTP clients for ai-layer,
-# integration_runner and the journal). Same multi-folder pattern
+# cicd_platform_builder and the journal). Same multi-folder pattern
 # psm_agent/Dockerfile already uses.
 FROM python:3.12-slim
 WORKDIR /app

@@ -60,7 +60,7 @@ def test_regenerates_once_then_succeeds_and_adds_one_constraint():
 
 
 def test_round_constraints_is_every_real_fix_found_and_not_the_constraints_given():
-    # The whole point of returning this: a caller (integration_runner's own
+    # The whole point of returning this: a caller (cicd_platform_builder's own
     # stage agents) persists it as real constraints so the NEXT external
     # retry doesn't have to rediscover the same real mistakes from a blank
     # slate - confirmed for real against a stuck run that needed 5 external

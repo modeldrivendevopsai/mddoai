@@ -1,7 +1,7 @@
 """The generic, stage-agnostic pipeline-lifecycle tools: they operate on
 "whichever stage is current," not any specific stage's own abilities, so
 they carry no stages= restriction (see tool_calling.Tool's own docstring).
-Every impl is an integration_runner_client function directly, except
+Every impl is an cicd_platform_builder_client function directly, except
 rerun_stage and start_pipeline, which each need a small wrapper (see their
 own docstrings below) for the same reason: the real REST endpoint groups
 the docs stage's structured overrides into one nested object, but a tool
@@ -9,15 +9,15 @@ schema exposes them as flat, individually-described parameters for the
 LLM.
 """
 import tool_calling
-from clients import integration_runner_client
+from clients import cicd_platform_builder_client
 
 
 def _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock=None) -> dict:
-    """Assembles integration_runner's real RerunOverrides/StartRequest
+    """Assembles cicd_platform_builder's real RerunOverrides/StartRequest
     override shape from individual tool arguments, dropping anything the
     LLM didn't actually supply. Named for docs, whose real /fetch parameters
     are most of these fields, but `mock` isn't docs-exclusive - psm
-    recognizes it too (see integration_runner's own _STAGE_OVERRIDE_KEYS),
+    recognizes it too (see cicd_platform_builder's own _STAGE_OVERRIDE_KEYS),
     so the same flat schema still works there: whichever fields the current
     stage doesn't recognize simply never get supplied for it, the LLM's own
     schema description (mock aside) already steers it that way. Shared by
@@ -38,22 +38,22 @@ def _rerun_stage_tool(
     force_refresh: bool | None = None,
     mock: bool | None = None,
 ) -> dict:
-    """Tool-call wrapper around integration_runner_client.rerun_stage():
+    """Tool-call wrapper around cicd_platform_builder_client.rerun_stage():
     reads the current stage fresh via GET /status first (the real POST
     /rerun/{stage_id} endpoint needs a stage_id in its path for its own
     staleness check, the same real check a direct REST caller's stage_id
     would be validated against), then forwards only the override fields the
     LLM actually supplied. These are real, structured overrides (see
-    integration_runner's own RerunOverrides) — the REST endpoint has always
+    cicd_platform_builder's own RerunOverrides) — the REST endpoint has always
     accepted them, this tool's own schema just exposes them now so a
     chat-triggered rerun has the same real steering ability a direct
-    REST/manual caller already had. integration_runner's own rerun()
+    REST/manual caller already had. cicd_platform_builder's own rerun()
     rejects any it doesn't recognize for the current stage with a real
     ValueError (surfaced here as this call's own error result) - see its
     own _STAGE_OVERRIDE_KEYS for which stage accepts which fields today."""
-    current_stage = integration_runner_client.get_status()["current_stage"]
+    current_stage = cicd_platform_builder_client.get_status()["current_stage"]
     overrides = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock)
-    return integration_runner_client.rerun_stage(current_stage, overrides)
+    return cicd_platform_builder_client.rerun_stage(current_stage, overrides)
 
 
 def _start_pipeline_tool(
@@ -67,7 +67,7 @@ def _start_pipeline_tool(
     force_refresh: bool | None = None,
     mock: bool | None = None,
 ) -> dict:
-    """Tool-call wrapper around integration_runner_client.start_pipeline():
+    """Tool-call wrapper around cicd_platform_builder_client.start_pipeline():
     the real POST /start endpoint accepts the docs stage's structured
     overrides (including mock, for a fast canned run with no real crawl,
     e.g. when a human explicitly wants to test the pipeline's mechanics)
@@ -76,7 +76,7 @@ def _start_pipeline_tool(
     own optional arguments the LLM actually supplied, same pattern
     _rerun_stage_tool already uses."""
     docs_options = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock)
-    return integration_runner_client.start_pipeline(platform_description, seed_url, model, docs_options)
+    return cicd_platform_builder_client.start_pipeline(platform_description, seed_url, model, docs_options)
 
 
 def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
@@ -108,7 +108,7 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                 },
                 "required": ["context"],
             },
-            impl=integration_runner_client.start_stage_run,
+            impl=cicd_platform_builder_client.start_stage_run,
         ),
         tool_calling.Tool(
             name="rerun_stage",
@@ -186,7 +186,7 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                 },
                 "required": ["stage_id", "approved"],
             },
-            impl=integration_runner_client.review,
+            impl=cicd_platform_builder_client.review,
         ),
         tool_calling.Tool(
             name="add_constraint",
@@ -210,7 +210,7 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                 },
                 "required": ["stage", "constraint"],
             },
-            impl=integration_runner_client.add_constraint,
+            impl=cicd_platform_builder_client.add_constraint,
         ),
         tool_calling.Tool(
             name="start_pipeline",
@@ -296,6 +296,6 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                 },
                 "required": [],
             },
-            impl=integration_runner_client.publish,
+            impl=cicd_platform_builder_client.publish,
         ),
     ]

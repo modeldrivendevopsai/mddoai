@@ -5,7 +5,7 @@ between two distinct real capabilities depending on whether the target platform 
 real PSM metamodel checked into `meta_models/`.
 
 - **No existing metamodel (new platform)** → the **Generation Agent** (`generation.py`'s
-  `generate()`): resolves a real, UI-editable prompt config (see "Prompt configuration" below) for
+  `generate()`): resolves a real, UI-editable prompt constraints (see "Prompt constraints" below) for
   the target platform, folds in real PIM-concept grounding, and runs the result through the shared
   `generation_toolkit` package's `run_with_retry()` (a stage-agnostic "build a prompt, call the LLM,
   validate, retry" toolkit, not specific to PSM — see `generation_toolkit/README.md`), asking
@@ -21,7 +21,7 @@ real PSM metamodel checked into `meta_models/`.
   kept, not deleted after the check (see [validator_agent's own
   README](../validator_agent/README.md#setup)). This stage forwards `stage`/`attempt` (see
   `POST /psm` below) so `validator_agent` keeps all of them together under the one stage and
-  attempt `integration_runner`'s own `psm_stage` reserved for this call, in its own folder.
+  attempt `cicd_platform_builder`'s own `psm_stage` reserved for this call, in its own folder.
 - **An existing metamodel (known platform)** → the **Knowledge Agent** (`comparison.py`'s
   `compare()`, unchanged): a real LLM comparison of the docs against the existing `.ecore` to
   find drift (missing/outdated concepts). Informational only — a gap is surfaced alongside the
@@ -124,14 +124,14 @@ before: `{"serialized_docs", "psm_metamodel_path"}` → `{"suggestions": [...]}`
 
 Used by the Dockerfile's `HEALTHCHECK`.
 
-## Prompt configuration
+## Prompt constraints
 
 Neither `generate()` nor `compare()` has a hardcoded system prompt: both resolve a real,
-git-committed, UI-editable config through `generation_toolkit.prompt_config` (see
+git-committed, UI-editable config through `generation_toolkit.prompt_constraints` (see
 `generation_toolkit/README.md` for the mechanism itself, generic across any service that supplies
-it an agent name). This service's own `routes/prompt_config.py` is a thin HTTP surface over it,
+it an agent name). This service's own `routes/prompt_constraints.py` is a thin HTTP surface over it,
 `routes/files.py` a related but separate concern (see below); both routers live under
-`routes/`, this service's own equivalent of `integration_runner/routes/`, and are wired into
+`routes/`, this service's own equivalent of `cicd_platform_builder/routes/`, and are wired into
 `main.py` via `app.include_router(...)`.
 
 Configs are kept by the journal, under this service's name `AGENT` (`prompt_settings.py`) and `{name}/`, `name` one of
@@ -147,8 +147,8 @@ the journal's prompts folder:
   passed in as `platform_docs` and resolved into the prompt as `psm_docs`), never as a separately
   saved config, so onboarding a new platform never requires creating a new file here.
 - `default.json`: the live, currently-in-effect config, only created once someone actually saves
-  an edit through `PUT /prompt-config/{name}` (restoring a past version, shipped default included,
-  is also a save, so it exists after that too). `GET /prompt-config/{name}` falls back to the
+  an edit through `PUT /prompt-constraints/{name}` (restoring a past version, shipped default included,
+  is also a save, so it exists after that too). `GET /prompt-constraints/{name}` falls back to the
   shipped default when this doesn't exist yet.
 - `history/default.{version}.json`: an immutable snapshot of every version that's ever been live,
   one per save, `{version}` a sortable UTC timestamp plus a random suffix.
@@ -162,17 +162,17 @@ must already hold the starting configs (shipped in `ai/data/prompts/psm`), so a 
 `history/` sits beside it.
 
 **Promoting a run's own live corrections into the permanent config**: `POST
-/prompt-config/{name}/learned-constraints` (and its `DELETE` counterpart) persist a change to
+/prompt-constraints/{name}/learned-constraints` (and its `DELETE` counterpart) persist a change to
 `learned_constraints`, applied to every future run of that `name` from then on. This is always a
-single, explicit, human-confirmed action (`integration_runner`'s own `POST
-/psm/promote-constraints`, gated on a real validated success — see `integration_runner/README.md`),
-never automatic capture of a typed correction. `PUT /prompt-config/{name}/learned-constraints/reorder`
+single, explicit, human-confirmed action (`cicd_platform_builder`'s own `POST
+/psm/promote-constraints`, gated on a real validated success — see `cicd_platform_builder/README.md`),
+never automatic capture of a typed correction. `PUT /prompt-constraints/{name}/learned-constraints/reorder`
 persists a human reordering that same list - it only accepts a permutation of the current set, 400ing
 otherwise.
 
-Every other prompt-config endpoint, `history`, `diff`, `restore/{version}` (also how "revert to
+Every other prompt-constraints endpoint, `history`, `diff`, `restore/{version}` (also how "revert to
 default" works, called with `version=shipped`, not a separate endpoint), `check-references`,
-`preview`, is a thin, one-line call into the matching `generation_toolkit.prompt_config` function.
+`preview`, is a thin, one-line call into the matching `generation_toolkit.prompt_constraints` function.
 See that package's own README for what each one does.
 
 ## Available files
@@ -191,7 +191,7 @@ pip install -r requirements.txt
 
 `META_MODELS_DIR`, `AI_LAYER_URL`, `VALIDATOR_AGENT_URL`, `PIM_AGENT_URL` and `JOURNAL_URL` are required, with no default: the
 service stops at start if one is unset or empty. Docker Compose sets them, and mounts the root `meta_models/` tree
-read-only for `META_MODELS_DIR`. The prompt configs and uploaded files are in the journal, so this service mounts
+read-only for `META_MODELS_DIR`. The prompt constraints and uploaded files are in the journal, so this service mounts
 no folder for them. For a local run, export them: that tree, and the links of ai-layer, validator-agent, pim-agent
 and the journal (all `ai/clients/` modules).
 

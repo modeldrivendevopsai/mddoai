@@ -50,6 +50,6 @@ export interface AttemptsBrowserProps {
   // PromptBuilder's own onRestoreVersion, when the caller has both
   // components mounted together and that version still exists in
   // history - optional since a caller showing attempts for a stage with
-  // no real prompt config yet has nothing to restore.
+  // no real prompt constraints yet has nothing to restore.
   onRestoreConfigFromAttempt?: (promptVersion: string) => Promise<void>
 }

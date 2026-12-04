@@ -1,5 +1,5 @@
 """HTTP client for the journal: the service that keeps histories, run attempts,
-published platforms, prompt configs, uploaded attachments and generated pipelines on disk. A request the journal refuses (an unknown
+published platforms, prompt constraints, uploaded attachments and generated pipelines on disk. A request the journal refuses (an unknown
 name, a version that exists, a gap in a history) raises AgentServiceError with
 its reason. An unreachable journal surfaces as a raw httpx error.
 
@@ -41,7 +41,7 @@ LOAD_RETRY_DELAY = 3.0
 READ_TIMEOUT = 60.0
 # A publish only writes four small files.
 PUBLISH_TIMEOUT = 30.0
-# A prompt config can carry whole documentation dumps, and a save writes a few files. An
+# A prompt constraints can carry whole documentation dumps, and a save writes a few files. An
 # upload is a file of up to a few MB.
 CONFIG_TIMEOUT = 30.0
 UPLOAD_TIMEOUT = 30.0
@@ -334,10 +334,10 @@ def purge_platform(platform_id: str, version: str | None = None) -> list[str]:
     path = f"/platforms/{_seg(platform_id)}" + (f"/versions/{_seg(version)}" if version is not None else "")
     return _request("DELETE", path).json()["purged"]
 
-# --- prompt configs and uploads -------------------------------------------------------
+# --- prompt constraints and uploads -------------------------------------------------------
 
 
-# What the agents that write prompts keep here: their prompt configs, versioned, and the files
+# What the agents that write prompts keep here: their prompt constraints, versioned, and the files
 # uploaded to them. Each is under the agent's own name, such as "psm", so one journal serves every
 # agent and none sees another's. What a config means, and whether it is valid, is the agent's to
 # say: the journal keeps what it is given. Where something may be missing, such as a config
@@ -355,7 +355,7 @@ def _or_none(method: str, path: str, timeout: float = CONFIG_TIMEOUT, body: dict
 
 
 def _config_path(agent: str, name: str) -> str:
-    return f"/prompt-configs/{_seg(agent)}/{_seg(name)}"
+    return f"/prompt-constraints/{_seg(agent)}/{_seg(name)}"
 
 
 def get_config(agent: str, name: str) -> dict | None:

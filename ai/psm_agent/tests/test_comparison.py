@@ -148,7 +148,7 @@ def test_compare_defaults_to_gitlab_metamodel_path():
     user_content = mock_chat.call_args.args[0][1]["content"]
     # The real path string is no longer embedded in the LLM-facing text
     # (an implementation detail the model doesn't need, see
-    # generation_toolkit.prompt_config.rendering) - what matters is that
+    # generation_toolkit.prompt_constraints.rendering) - what matters is that
     # the real gitlabMM.ecore file's own content made it in.
     assert Path(DEFAULT_PSM_METAMODEL_PATH).read_text() in user_content
 
@@ -244,11 +244,11 @@ def test_files_root_includes_both_metamodels_and_the_uploaded_files():
 
 
 def test_compare_resolves_a_file_attachment_the_human_uploaded(
-    isolated_prompt_config_dir, isolated_attachment_uploads_dir
+    isolated_prompt_constraints_dir, isolated_attachment_uploads_dir
 ):
     # Same real regression as generation.py's own equivalent test: a "file"
     # attachment referencing a human's own upload must resolve on a real
-    # compare() call, not only in the prompt-config editor.
+    # compare() call, not only in the prompt-constraints editor.
     import json
 
     (isolated_attachment_uploads_dir / "custom-guidance.md").write_text(
@@ -260,7 +260,7 @@ def test_compare_resolves_a_file_attachment_the_human_uploaded(
             {"id": "custom", "name": "Custom guidance", "type": "file", "path": "custom-guidance.md"},
         ]
     }
-    directory = isolated_prompt_config_dir / COMPARISON_CONFIG_NAME
+    directory = isolated_prompt_constraints_dir / COMPARISON_CONFIG_NAME
     directory.mkdir(parents=True)
     (directory / "default.default.json").write_text(json.dumps(config), encoding="utf-8")
 

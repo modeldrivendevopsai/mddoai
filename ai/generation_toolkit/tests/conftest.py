@@ -18,7 +18,7 @@ def journal(tmp_path):
 
 @pytest.fixture
 def config_dir(journal):
-    """The folder the journal keeps the prompt configs of the test's agent in, for a test
+    """The folder the journal keeps the prompt constraints of the test's agent in, for a test
     that puts a shipped config there or reads what was kept."""
     folder = journal[0] / AGENT
     folder.mkdir(parents=True, exist_ok=True)
