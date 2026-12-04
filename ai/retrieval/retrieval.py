@@ -20,6 +20,7 @@ from crawl4ai.models import CrawlResult, Link
 from crawl4ai.utils import normalize_url
 
 from clients import ai_layer_client
+from code_blocks import CODE_FENCE, CodeKeepingScrapingStrategy, count_fence_lines, split_paragraphs
 
 # retrieval runs in its own container (needs a real browser via Playwright), so
 # LLM calls go through ai-layer's shared /chat over HTTP, via
@@ -114,6 +115,8 @@ _require_unit_interval("MIN_GAIN_THRESHOLD", _MIN_GAIN_THRESHOLD)
 
 _WAIT_FOR = f"js:() => document.body && document.body.innerText.length > {_WAIT_FOR_MIN_CHARS}"
 
+# Crawl4AI marks PruningContentFilter as deprecated. Its replacement takes no
+# preserve_tags, which keeps code and tables from being filtered out.
 _CONTENT_FILTER_KWARGS = dict(
     threshold=_CONTENT_FILTER_THRESHOLD,
     threshold_type="fixed",
@@ -140,18 +143,21 @@ _MARKDOWN_OPTIONS = dict(
 _QUERY = _config["QUERY"]
 
 
-def _base_run_config_kwargs(cache_mode: CacheMode) -> dict:
+def _base_run_config_kwargs() -> dict:
     """Shared CrawlerRunConfig kwargs for every real page fetch (multi-hop and
     single-page), so the content filter/wait/robots policy can't drift between
     the two call sites."""
     return dict(
+        scraping_strategy=CodeKeepingScrapingStrategy(),
         markdown_generator=DefaultMarkdownGenerator(
             content_filter=PruningContentFilter(**_CONTENT_FILTER_KWARGS),
             options=_MARKDOWN_OPTIONS,
         ),
         wait_for=_WAIT_FOR,
         delay_before_return_html=_DELAY_BEFORE_RETURN_HTML,
-        cache_mode=cache_mode,
+        # No page cache. Crawl4AI returns a cached page without applying the content
+        # filter, and without the link previews a crawl needs to find more pages.
+        cache_mode=CacheMode.BYPASS,
         check_robots_txt=True,
     )
 
@@ -319,13 +325,11 @@ class _ConfiguredAdaptiveCrawler(AdaptiveCrawler):
     def __init__(
         self,
         *args,
-        cache_mode: CacheMode = CacheMode.ENABLED,
         scope_prefixes: Sequence[str] = (),
         exclude_urls: frozenset[str] = frozenset(),
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
-        self._cache_mode = cache_mode
         self._scope_prefix_candidates = list(scope_prefixes)
         self._scope_prefix: str | None = None
         self._exclude_urls = exclude_urls
@@ -342,7 +346,7 @@ class _ConfiguredAdaptiveCrawler(AdaptiveCrawler):
                 verbose=False,
             ),
             score_links=True,
-            **_base_run_config_kwargs(self._cache_mode),
+            **_base_run_config_kwargs(),
         )
         try:
             _validate_fetchable_url(url)
@@ -404,8 +408,44 @@ _CLEAN_CONTENT_PROMPT = _config["CLEAN_CONTENT_PROMPT"]
 # same cleanup result regardless of which page it came from.
 _clean_cache: dict[str, str] = {}
 
+# A whole page that is one code block, which is how the converter returns a raw file.
+_WHOLE_PAGE_CODE_BLOCK = re.compile(r"\A```[^\n]*\n(.*)\n```\Z", re.DOTALL)
+
+
+def _is_json_document(markdown: str) -> bool:
+    """True when the page as a whole is one JSON object or array, such as a
+    published schema. Such a page has no site chrome to remove."""
+    text = markdown.strip()
+    code_block = _WHOLE_PAGE_CODE_BLOCK.match(text)
+    try:
+        document = json.loads(code_block.group(1) if code_block else text)
+    except (ValueError, RecursionError):  # RecursionError: untrusted input nested too deeply to parse
+        return False
+    return isinstance(document, (dict, list))
+
+
+_MARKDOWN_OPENERS = (f"{CODE_FENCE}markdown", f"{CODE_FENCE}md")
+
+
+def _unwrap_reply(reply: str, chunk: str) -> str:
+    """Removes a code fence the model put around its whole reply. Such a wrapper
+    adds fence lines the chunk did not have, or opens as a markdown block the
+    chunk did not have. A reply that only starts and ends with the page's own
+    code blocks does neither, and keeps them."""
+    lines = reply.split("\n")
+    if not (lines[0].startswith(CODE_FENCE) and lines[-1].strip() == CODE_FENCE):
+        return reply
+    # The second sign holds when the model also dropped a code block of the chunk.
+    new_markdown_block = lines[0].strip() in _MARKDOWN_OPENERS and lines[0] not in chunk.split("\n")
+    wrapped = new_markdown_block or count_fence_lines(reply) > count_fence_lines(chunk)
+    return "\n".join(lines[1:-1]) if wrapped else reply
+
 
 async def _clean_chunk(client: httpx.AsyncClient, chunk: str, model: str | None = None) -> str:
+    # Only a piece that could not be split is this long, here one that holds code.
+    # A reply that long can come back cut short, so the piece is kept as it is.
+    if len(chunk) > _CLEAN_CHUNK_SIZE and count_fence_lines(chunk):
+        return chunk
     messages = [
         {"role": "system", "content": _CLEAN_CONTENT_PROMPT},
         {"role": "user", "content": chunk},
@@ -415,8 +455,7 @@ async def _clean_chunk(client: httpx.AsyncClient, chunk: str, model: str | None 
     except Exception:
         logger.warning("clean_page_content: chunk cleanup call failed, keeping chunk as-is", exc_info=True)
         return chunk
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```[a-zA-Z]*\n|\n```$", "", cleaned)
+    cleaned = _unwrap_reply(cleaned, chunk)
     if len(cleaned) < _CLEAN_MIN_OUTPUT_CHARS and len(chunk) > _CLEAN_MIN_INPUT_CHARS_FOR_GUARD:
         logger.warning("clean_page_content: chunk cleanup returned near-empty result, keeping chunk as-is")
         return chunk
@@ -436,17 +475,21 @@ async def clean_page_content(markdown: str, force_refresh: bool = False, model: 
     model, if given, picks which ai-layer provider handles the cleanup calls;
     the cache key doesn't include it, so switching models on a retry reuses a
     cached cleanup from a different model rather than recalling the LLM — the
-    cleanup instruction (byte-for-byte fidelity) is deliberately model-agnostic."""
+    cleanup instruction (byte-for-byte fidelity) is deliberately model-agnostic.
+    A JSON document is returned as fetched, with no LLM call: a model asked to
+    repeat it can return it cut short or changed."""
     if not markdown.strip():
+        return markdown
+    if _is_json_document(markdown):
+        logger.info("clean_page_content: JSON document (%d chars), kept as fetched", len(markdown))
         return markdown
     cache_key = hashlib.sha256(markdown.encode("utf-8")).hexdigest()
     if not force_refresh and cache_key in _clean_cache:
         logger.info("clean_page_content: cache hit (%d chars), skipping LLM cleanup call(s)", len(markdown))
         return _clean_cache[cache_key]
-    paragraphs = markdown.split("\n\n")
     chunks: list[str] = []
     current = ""
-    for para in paragraphs:
+    for para in split_paragraphs(markdown):
         if current and len(current) + len(para) + 2 > _CLEAN_CHUNK_SIZE:
             chunks.append(current)
             current = para
@@ -477,15 +520,16 @@ async def clean_page_content(markdown: str, force_refresh: bool = False, model: 
 def dedupe_pages(pages: list[Page]) -> list[Page]:
     """Drops paragraphs (over DEDUPE_MIN_PARAGRAPH_CHARS) that already appeared
     on an earlier page, keeping the first occurrence. Short paragraphs are left
-    alone since repeats there (headings, single lines) are usually legitimate."""
+    alone since repeats there (headings, single lines) are usually legitimate.
+    A paragraph that holds code is always kept, repeated or not."""
     seen: set[str] = set()
     deduped = []
     dropped = 0
     for page in pages:
         kept_paragraphs = []
-        for para in page["markdown"].split("\n\n"):
+        for para in split_paragraphs(page["markdown"]):
             key = para.strip()
-            if len(key) > _DEDUPE_MIN_PARAGRAPH_CHARS:
+            if len(key) > _DEDUPE_MIN_PARAGRAPH_CHARS and not count_fence_lines(para):
                 if key in seen:
                     dropped += 1
                     continue
@@ -528,7 +572,6 @@ async def fetch_documentation(
     # _crawl_with_preview() for it internally, where the same check is caught by that method's
     # broad except (correct there, for hop-level candidate links, wrong for the one caller-supplied
     # URL) and silently turned into "zero pages crawled" instead of a real error.
-    cache_mode = CacheMode.BYPASS if force_refresh else CacheMode.ENABLED
     effective_query = f"{_QUERY} {hint}" if hint else _QUERY
     async with AsyncWebCrawler() as crawler:
         adaptive = _ConfiguredAdaptiveCrawler(
@@ -547,7 +590,6 @@ async def fetch_documentation(
                 link_preview_timeout=_LINK_PREVIEW_TIMEOUT,
             ),
             strategy=_LLMRankedStrategy(hint=hint, model=model),
-            cache_mode=cache_mode,
             scope_prefixes=_scope_prefixes(seed_url),
             exclude_urls=frozenset(exclude_urls or ()),
         )
@@ -623,8 +665,7 @@ async def fetch_single_page(url: str, force_refresh: bool = False, model: str | 
     knows the one specific URL missing from a prior result. model picks which
     ai-layer provider handles the cleanup call, same as fetch_documentation."""
     _validate_fetchable_url(url)  # unguarded: an SSRF rejection here is a real error, not a graceful failure
-    cache_mode = CacheMode.BYPASS if force_refresh else CacheMode.ENABLED
-    config = CrawlerRunConfig(**_base_run_config_kwargs(cache_mode))
+    config = CrawlerRunConfig(**_base_run_config_kwargs())
     logger.info("fetch_single_page: fetching url=%s force_refresh=%s", url, force_refresh)
     try:
         async with AsyncWebCrawler() as crawler:
