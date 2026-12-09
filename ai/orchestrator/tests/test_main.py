@@ -2,34 +2,34 @@
 FastAPI endpoint tests for the orchestrator service.
 
 Real end-to-end test of the two-service split, not hand-mocked JSON shapes:
-clients/integration_runner_client's httpx calls are routed to a REAL,
-in-process integration_runner.main.app via httpx.ASGITransport, this
-exercises integration_runner's actual FastAPI validation, busy guards, and
-stage staleness checks too, the same ones a real deployed integration_runner
+clients/cicd_platform_builder_client's httpx calls are routed to a REAL,
+in-process cicd_platform_builder.main.app via httpx.ASGITransport, this
+exercises cicd_platform_builder's actual FastAPI validation, busy guards, and
+stage staleness checks too, the same ones a real deployed cicd_platform_builder
 container would enforce, not orchestrator's own guesses about what they'd
 say. clients/ai_layer_client's, clients/retrieval_client's, and
 clients/validator_agent_client's httpx calls (the true external network
 boundary) are still mocked directly, same as every other test in this
 repo, the last of those three only matters once a test reaches pim/psm/atl
 /acceleo, which now call validator_agent_client for their own real (mock)
-content instead of ai_layer_client (see integration_runner/stages/pim/
+content instead of ai_layer_client (see cicd_platform_builder/stages/pim/
 agent.py etc.).
 
 Narration is fully decoupled from the request/response cycle now (see
-chat_log.py): recording a stage event on integration_runner never triggers
+chat_log.py): recording a stage event on cicd_platform_builder never triggers
 a chat() call by itself, narration only happens lazily, in the background,
 the next time something polls GET /events. Most tests here never poll
 /events, so they never see a narration call at all, only the stage agent's
 own real chat()/retrieval call (mocked). Tests that DO poll /events (and
 therefore want to assert on the resulting narration) wait for chat_log's
 own background thread explicitly (_wait_for_narration()), separately from
-integration_runner's own stage-run thread (integration_runner.runs.wait_for_idle()).
+cicd_platform_builder's own stage-run thread (cicd_platform_builder.runs.wait_for_idle()).
 
 Tests verify:
   1. POST /start starts the docs stage running in the background and
      returns 202 immediately; a downstream failure surfaces as a
      call_failed event via GET /events, not a 500; 409 if a stage is still
-     running (integration_runner's own busy guard, not orchestrator's).
+     running (cicd_platform_builder's own busy guard, not orchestrator's).
   2. POST /review/{stage_id} records the review; approving starts the next
      stage running (202) or returns {"status": "complete"} on the last
      stage; rejecting returns {"status": "rerun", ...} without starting
@@ -38,7 +38,7 @@ Tests verify:
      accepts overrides only for the docs stage; 400 for overrides on any
      other stage, or stage mismatch; 409 if busy.
   4. GET /events returns the merged (mirrored + narrated) event log,
-     current_stage, and busy, sourced from integration_runner over HTTP.
+     current_stage, and busy, sourced from cicd_platform_builder over HTTP.
   5. POST /message dispatches whatever tool call(s) the (mocked) LLM
      response returns; returns a clarification directly when no tool is
      called; converts a downstream error into a 500.
@@ -55,38 +55,38 @@ from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
 
 import chat_log
-import integration_runner.main
+import cicd_platform_builder.main
 import main
 from clients import (
     acceleo_agent_client,
     ai_layer_client,
     atl_agent_client,
     execution_agent_client,
-    integration_runner_client,
+    cicd_platform_builder_client,
     psm_agent_client,
     retrieval_client,
     serialization_agent_client,
     validator_agent_client,
 )
-from integration_runner import runs as ir_runs
-from integration_runner.pipeline import IntegrationRun
+from cicd_platform_builder import runs as ir_runs
+from cicd_platform_builder.pipeline import IntegrationRun
 
 client = TestClient(main.app)
 
-# Routes integration_runner_client's httpx calls to a REAL, in-process
-# integration_runner.main.app instead of a real network connection,
+# Routes cicd_platform_builder_client's httpx calls to a REAL, in-process
+# cicd_platform_builder.main.app instead of a real network connection,
 # httpx.ASGITransport runs the actual ASGI app in-process, no real socket.
 # ASGITransport only implements the async transport interface (there is no
-# sync equivalent), but integration_runner_client itself is synchronous
+# sync equivalent), but cicd_platform_builder_client itself is synchronous
 # (matching every other client in this repo), so each call gets its own
 # fresh httpx.AsyncClient + asyncio.run() rather than sharing one client
 # across event loops, which httpx's async client doesn't support safely.
-def _routed_to_integration_runner(method, url, **kwargs):
-    path = url[len(integration_runner_client.INTEGRATION_RUNNER_URL):]
+def _routed_to_cicd_platform_builder(method, url, **kwargs):
+    path = url[len(cicd_platform_builder_client.CICD_PLATFORM_BUILDER_URL):]
 
     async def _do_request():
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=integration_runner.main.app), base_url="http://ir-test"
+            transport=httpx.ASGITransport(app=cicd_platform_builder.main.app), base_url="http://ir-test"
         ) as ac:
             return await ac.request(method, path, **kwargs)
 
@@ -94,18 +94,18 @@ def _routed_to_integration_runner(method, url, **kwargs):
 
 
 @pytest.fixture(autouse=True)
-def real_integration_runner():
-    """Each test drives a real integration_runner.main.app through HTTP, so
+def real_cicd_platform_builder():
+    """Each test drives a real cicd_platform_builder.main.app through HTTP, so
     isolate them from each other by resetting its own run registry between
-    tests (reaching into integration_runner.runs directly, the same state
-    integration_runner's own tests reset, orchestrator no longer holds any
+    tests (reaching into cicd_platform_builder.runs directly, the same state
+    cicd_platform_builder's own tests reset, orchestrator no longer holds any
     of this itself)."""
     original_default = ir_runs._default
     original_runs = dict(ir_runs._runs)
     ir_runs._default = IntegrationRun()
     ir_runs._runs = {ir_runs._default.run_id: ir_runs._default}
-    with patch.object(integration_runner_client, "httpx") as mock_httpx:
-        mock_httpx.request.side_effect = _routed_to_integration_runner
+    with patch.object(cicd_platform_builder_client, "httpx") as mock_httpx:
+        mock_httpx.request.side_effect = _routed_to_cicd_platform_builder
         yield
     ir_runs._default = original_default
     ir_runs._runs = original_runs
@@ -120,7 +120,7 @@ def _fake_httpx_response(content=None, model="gemini/gemini-2.5-flash", tool_cal
 
 def _fake_validate_response(valid=True, issues=None):
     # pim is the one remaining stage that calls validator_agent_client for
-    # its own real content directly (see integration_runner/stages/pim/agent.py) -
+    # its own real content directly (see cicd_platform_builder/stages/pim/agent.py) -
     # approve() below needs this the same way it needs _fake_httpx_response
     # for ai_layer_client, or approving pim makes a genuinely unmocked
     # network call to a real validator-agent that may not be running on the
@@ -133,7 +133,7 @@ def _fake_validate_response(valid=True, issues=None):
 
 def _fake_psm_response(artifact="Generic stage output", valid=True):
     # psm/atl/acceleo are each genuinely real now, not mock-validated like
-    # pim (see integration_runner/stages/psm/agent.py etc.): each calls its
+    # pim (see cicd_platform_builder/stages/psm/agent.py etc.): each calls its
     # own real *_agent_client, a different real boundary than either
     # ai_layer_client or validator_agent_client directly, approve() needs
     # this mocked too, or approving pim (which starts psm's real run) makes
@@ -254,7 +254,7 @@ def _advance_to_psm():
     serialization then pim, landing on psm, then explicitly starts psm's
     own real run, unlike every earlier stage, arriving at psm does NOT
     auto-run it (see pipeline.py's own _REQUIRES_MANUAL_START: psm has a
-    real, editable prompt config, so a human/caller gets a real pause to
+    real, editable prompt constraints, so a human/caller gets a real pause to
     review or edit it before its first real attempt, the approval into psm
     only advances the pipeline and returns "advanced_pending"). Every
     endpoint test that isn't specifically about the docs/serialization/pim
@@ -408,7 +408,7 @@ def test_start_endpoint_omits_model_when_none_chosen():
 
 
 def test_start_endpoint_returns_409_while_busy():
-    """integration_runner's own busy guard, not orchestrator's, start_pipeline()
+    """cicd_platform_builder's own busy guard, not orchestrator's, start_pipeline()
     may reuse the current run in place or swap in a brand-new one (see its
     own docstring), but never while it's busy, so restarting (or
     double-clicking Start) mid-run must error, not silently kick off a
@@ -572,15 +572,15 @@ def test_stages_endpoint_proxies_stage_metadata_unchanged():
     # stage_metadata() itself is faked process-wide by conftest.py's own
     # autouse fake_stage_metadata fixture (every other test in this file
     # that triggers chat/tool-schema building already relies on that same
-    # fake, not a live integration_runner) - this is a proxy unit test:
+    # fake, not a live cicd_platform_builder) - this is a proxy unit test:
     # does GET /stages forward whatever get_stage_metadata() returns,
-    # unchanged, "details" field included. integration_runner's own
+    # unchanged, "details" field included. cicd_platform_builder's own
     # STAGE_DETAILS content is verified for real in its own test suite
-    # (integration_runner/tests/stages/test_stages_registry.py).
+    # (cicd_platform_builder/tests/stages/test_stages_registry.py).
     response = client.get("/stages")
 
     assert response.status_code == 200
-    assert response.json() == integration_runner_client.get_stage_metadata()
+    assert response.json() == cicd_platform_builder_client.get_stage_metadata()
 
 
 # --- POST /model -------------------------------------------------------------------
@@ -719,7 +719,7 @@ def test_review_endpoint_approving_schedules_next_stage_and_returns_202():
 
 
 def test_review_endpoint_approving_into_psm_does_not_auto_run_it():
-    # psm has a real, editable prompt config (see pipeline.py's own
+    # psm has a real, editable prompt constraints (see pipeline.py's own
     # _REQUIRES_MANUAL_START) - approving pim advances the pipeline onto
     # psm but does not fire its real call, unlike every stage before it.
     start_pipeline()
@@ -815,7 +815,7 @@ def test_rerun_endpoint_schedules_current_stage_again_and_returns_202():
     _advance_to_psm()
 
     # psm's own real rerun calls validator_agent_client now, not
-    # ai_layer_client (see integration_runner/stages/psm/agent.py).
+    # ai_layer_client (see cicd_platform_builder/stages/psm/agent.py).
     with patch.object(validator_agent_client, "httpx") as mock_httpx:
         mock_httpx.post.return_value = _fake_validate_response()
         response = client.post("/rerun/psm")
@@ -892,7 +892,7 @@ def test_rerun_endpoint_returns_409_while_busy():
 # each test reads the outcome from the run's chat log, where GET /events
 # serves it from. A tool that starts a stage running (rerun_stage,
 # run_stage, stage_result-approve, start_pipeline) does so via
-# integration_runner's own REST endpoints, so the recorded step result is
+# cicd_platform_builder's own REST endpoints, so the recorded step result is
 # only ever {"status": "started", ...}, never the finished stage's output.
 
 
@@ -942,7 +942,7 @@ def test_message_endpoint_answers_only_after_responding():
 
 
 def test_a_message_that_starts_a_new_run_is_recorded_in_both_runs():
-    """End to end through the real integration_runner: the answer's
+    """End to end through the real cicd_platform_builder: the answer's
     start_pipeline call replaces the finished run with a new one, which the
     UI then shows, so the message and the answer appear in both."""
     start_pipeline()
@@ -995,7 +995,7 @@ def test_message_endpoint_records_a_failed_answer_in_the_chat_log():
 
 
 def test_message_endpoint_returns_500_when_the_message_cannot_be_recorded():
-    with patch.object(integration_runner_client, "get_status", side_effect=RuntimeError("runner down")):
+    with patch.object(cicd_platform_builder_client, "get_status", side_effect=RuntimeError("runner down")):
         response = client.post("/message", json={"message": "hello"})
 
     assert response.status_code == 500
@@ -1020,7 +1020,7 @@ def test_message_endpoint_has_no_stage_busy_guard_but_a_dispatched_mutation_stil
     that doesn't need a tool (a status question, small talk) should still
     get a reply even while a stage is busy, so /message itself never 409s
     on that. A tool call that WOULD mutate state still hits
-    integration_runner's real busy guard, surfaced as that step's own
+    cicd_platform_builder's real busy guard, surfaced as that step's own
     {"error": ...} result rather than blocking the whole message (see
     main.py's own comment on this endpoint)."""
     start_pipeline()
@@ -1058,8 +1058,8 @@ def test_publish_refuses_a_page_showing_a_run_that_is_no_longer_current():
     assert "no longer the current run" in response.json()["detail"]
 
 
-def test_publish_is_502_when_integration_runner_cannot_be_reached():
-    with patch("main.integration_runner_client.publish", side_effect=httpx.ConnectError("refused")):
+def test_publish_is_502_when_cicd_platform_builder_cannot_be_reached():
+    with patch("main.cicd_platform_builder_client.publish", side_effect=httpx.ConnectError("refused")):
         response = client.post("/publish", json={})
 
     assert response.status_code == 502

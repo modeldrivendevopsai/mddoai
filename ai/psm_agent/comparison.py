@@ -25,8 +25,8 @@ from pathlib import Path
 
 from generation_toolkit.attachments.uploads import UploadedFiles
 from generation_toolkit.prompt_builder import build_prompt
-from generation_toolkit.prompt_config import rendering
-from generation_toolkit.prompt_config import resolution as prompt_resolution
+from generation_toolkit.prompt_constraints import rendering
+from generation_toolkit.prompt_constraints import resolution as prompt_resolution
 
 from clients import ai_layer_client
 from clients.required_env import required_env
@@ -50,9 +50,9 @@ def files_root() -> list:
     files (see routes/uploads.py). Public and called fresh each time
     (never cached into a plain constant), reused by generation.py's own
     generate() and psm_flow.py's own knowledge-mode render, so a "file"
-    attachment a human uploaded and attached through the prompt-config
+    attachment a human uploaded and attached through the prompt-constraints
     editor (which already validates references against both roots, see
-    routes/prompt_config.py) actually resolves on a real call too, not
+    routes/prompt_constraints.py) actually resolves on a real call too, not
     only during editing."""
     return [META_MODELS_DIR, UploadedFiles(prompt_settings.AGENT)]
 DEFAULT_PSM_METAMODEL_PATH = str(

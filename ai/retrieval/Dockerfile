@@ -6,7 +6,7 @@
 # Build context is set to ai/ (not ./retrieval) in docker-compose.yml, so this
 # can reach the sibling clients/ package (real dependency: retrieval.py's LLM
 # calls go through clients/ai_layer_client.py's async achat() now, not raw
-# httpx) — same multi-folder pattern integration_runner/psm_agent/
+# httpx) — same multi-folder pattern cicd_platform_builder/psm_agent/
 # serialization_agent already use.
 FROM python:3.12-slim
 WORKDIR /app

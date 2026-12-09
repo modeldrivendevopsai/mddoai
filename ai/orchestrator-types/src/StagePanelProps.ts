@@ -4,7 +4,7 @@ import type {
   LearnedConstraintsUpdate,
   ManifestEntry,
   OrchestratorEvent,
-  PromptConfig,
+  PromptConstraints,
   PromptDiff,
   PromptPreview,
   StageDetail,
@@ -49,19 +49,19 @@ export interface StagePanelProps {
 
   // --- Modular prompt builder (design-system's PromptBuilder/
   // AttemptsBrowser) — all optional, matching onBack?'s own precedent: a
-  // stage panel with no real, editable prompt config yet (generation today)
+  // stage panel with no real, editable prompt constraints yet (generation today)
   // simply never calls these. psm, atl, and acceleo all reuse this same
   // set, each with its own manifest and its own backend prompt module
   // behind it, rather than each stage threading its own separate contract.
-  onLoadPromptConfig?: (name: string) => Promise<PromptConfig>
+  onLoadPromptConstraints?: (name: string) => Promise<PromptConstraints>
   // `options.keepalive`, when true, asks the underlying request to outlive
   // this page - set only by design-system's own PromptBuilder, for the one
   // save it fires from an unload/unmount flush, never an ordinary edit.
-  onSavePromptConfig?: (name: string, config: PromptConfig, options?: { keepalive?: boolean }) => Promise<PromptConfig>
+  onSavePromptConstraints?: (name: string, config: PromptConstraints, options?: { keepalive?: boolean }) => Promise<PromptConstraints>
   // `config` is the caller's own current, unsaved draft - resolved exactly
   // as given, not re-loaded from the last saved version on disk, so a
   // preview always reflects what's actually on screen right now.
-  onPreviewPromptConfig?: (name: string, config: PromptConfig) => Promise<PromptPreview>
+  onPreviewPromptConstraints?: (name: string, config: PromptConstraints) => Promise<PromptPreview>
   onListAvailableFiles?: () => Promise<string[]>
   // Real backend upload (routes/uploads.py) - a dropped OS file is saved
   // for real and becomes a real "file" attachment referencing it, not a
@@ -76,7 +76,7 @@ export interface StagePanelProps {
   // "Revert to default" is not a separate callback: the shipped default is
   // just the oldest entry in the same history onLoadPromptHistory returns,
   // restored through this exact same call with that entry's own version id.
-  onRestorePromptVersion?: (name: string, version: string) => Promise<PromptConfig>
+  onRestorePromptVersion?: (name: string, version: string) => Promise<PromptConstraints>
   onCheckPromptReferences?: (name: string) => Promise<BrokenReference[]>
   onAddLearnedConstraints?: (name: string, constraints: string[]) => Promise<LearnedConstraintsUpdate>
   onRemoveLearnedConstraint?: (name: string, constraint: string) => Promise<LearnedConstraintsUpdate>

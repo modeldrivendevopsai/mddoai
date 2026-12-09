@@ -7,7 +7,7 @@ not-itself-a-service folder under `ai/`) is imported for outbound HTTP calls.
 
 `psm_agent`'s Generation Agent (`psm_agent/generation.py`) is the first real caller. Extracted
 ahead of a second real consumer, on a stated, concrete direction, not a speculative one:
-`integration_runner`'s remaining placeholder stages (`pim`, `atl`, `acceleo`, `generation`) are
+`cicd_platform_builder`'s remaining placeholder stages (`pim`, `atl`, `acceleo`, `generation`) are
 still plain single-shot LLM prompts today, but whichever gets a real implementation next should
 reuse this rather than rebuilding the same prompt-assembly and regenerate-loop pattern from
 scratch.
@@ -48,7 +48,7 @@ still-invalid attempt) instead of looping forever.
 
 `round_constraints` is only the fixes this call found, not the `constraints` it was given. The caller
 saves them as the run's own corrections so the next call builds on them. The permanent constraints
-stay in the saved prompt config: copying them into the run made every later prompt list them twice.
+stay in the saved prompt constraints: copying them into the run made every later prompt list them twice.
 Each fix is a validator message with the engine's object addresses masked (they change on every
 run, so the same failure is recorded once) and cut to `MAX_FIX_CHARS`, keeping its start and its end.
 The ATL engine's "Operation not found" message embeds a dump of its internal link set, which was
@@ -101,7 +101,7 @@ every file uploaded to the service (`uploads`, an `attachments.uploads.UploadedF
 `psm_agent`, scanning every known platform's own metamodel) keeps that logic itself rather than
 forcing it through this shape.
 
-## `prompt_config/` — generic persistence in the journal
+## `prompt_constraints/` — generic persistence in the journal
 
 The journal keeps every config. Every function takes the `agent` name the calling service keeps
 its configs under in the journal (such as `psm`). This package owns no service-specific path of its
@@ -110,7 +110,7 @@ own, so the same functions work against a different agent per caller (see each s
 exactly one config per name, not a family of named presets: a target platform's identity is
 supplied as plain runtime data (a `"context"`-type attachment, resolved at call time), never as a
 separately saved document, so onboarding a new platform never requires creating any new file here.
-Module-qualified access: `from generation_toolkit.prompt_config import storage, history,
+Module-qualified access: `from generation_toolkit.prompt_constraints import storage, history,
 references, rendering, resolution, learned_constraints`.
 
 A config in the journal (live as `{agent}/{name}/default.json`, e.g. `psm/generation/default.json`) has this
@@ -123,7 +123,7 @@ in its own separate `{agent}/{name}/constraints.json`, see `learned_constraints.
 - **`storage.py`**: `load_config(agent, name) -> dict`: reads the live config, falling back
   to `default.default.json` if it doesn't exist yet. `save_config(agent, name, config,
   context_values, files_root) -> dict`: dry-run validates by resolving every attachment against a
-  caller-supplied sample `context_values` first (raising `PromptConfigValidationError` naming the
+  caller-supplied sample `context_values` first (raising `PromptConstraintsValidationError` naming the
   broken attachment, rather than persisting something broken), stamps a new sortable
   `config["_version"]`, atomically writes the live file, and writes an immutable copy to
   `{agent}/{name}/history/default.{version}.json`.
@@ -181,17 +181,17 @@ in its own separate `{agent}/{name}/constraints.json`, see `learned_constraints.
   `resolution.resolve_for_call` merges the real, current list from this store into the config it
   hands back, so every real caller sees it without needing to know this file exists.
 
-## `routes/` — the shared prompt-config/files/uploads HTTP surface
+## `routes/` — the shared prompt-constraints/files/uploads HTTP surface
 
 `psm_agent`, `atl_agent`, and `acceleo_agent` each expose the exact same real endpoint shapes over
-`prompt_config/`/`attachments/` above (the full prompt-config CRUD surface, one available-files
+`prompt_constraints/`/`attachments/` above (the full prompt-constraints CRUD surface, one available-files
 listing, one attachment upload). This package builds each shape once, and every service's own
 `routes/*.py` becomes the thin, service-specific adapter binding it to that service's own real
 `agent`, `files_root`, and sample context values, rather than each service hand-writing the
 same routing/error-translation logic three times over.
 
-- **`prompt_config.py`** — `PromptConfigRouter(agent, files_root, context_for)`: builds the
-  full prompt-config `APIRouter` (get/put, `history`, `diff`, `restore/{version}`, which also
+- **`prompt_constraints.py`** — `PromptConstraintsRouter(agent, files_root, context_for)`: builds the
+  full prompt-constraints `APIRouter` (get/put, `history`, `diff`, `restore/{version}`, which also
   handles "revert to default" when called with `history.SHIPPED_DEFAULT_VERSION` as `version`,
   `check-references`, `learned-constraints` GET/POST/DELETE plus `learned-constraints/reorder` PUT,
   `preview`) as bound methods a caller
@@ -201,7 +201,7 @@ same routing/error-translation logic three times over.
   resolves against. `atl_agent`/`acceleo_agent` each have exactly one name; `psm_agent` has two
   (`"generation"`/`"comparison"`), so this is asked of the caller rather than assumed. `agent` is a
   plain string, and `files_root` is a zero-arg getter, called fresh on every request, so a test that
-  changes what a service resolves files against is seen on the next call. Also exports `PromptConfigBody`/`LearnedConstraintsBody`/
+  changes what a service resolves files against is seen on the next call. Also exports `PromptConstraintsBody`/`LearnedConstraintsBody`/
   `RemoveLearnedConstraintBody`, the three request-body shapes every service's config uses
   identically.
 - **`files.py`** — `build_files_router(list_available_files) -> (router, available_files_endpoint)`:
@@ -228,6 +228,6 @@ pytest
 
 Mocks `clients.ai_layer_client.chat`, the only real network call this package makes — matches
 this repo's other agent tests' convention of mocking the network boundary, not internal logic.
-`prompt_config`'s and `attachments`' own tests run against the real journal in the test's own process
+`prompt_constraints`'s and `attachments`' own tests run against the real journal in the test's own process
 (`clients/journal_testing.py`), over folders of the test alone, with no service-specific assumptions,
 proving the mechanism is genuinely generic.

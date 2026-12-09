@@ -8,7 +8,7 @@ import type { AttemptDetailData, AttemptsBrowserProps, ManifestEntry } from "./t
 export type { AttemptArtifact, AttemptDetailData, AttemptsBrowserProps, ManifestEntry } from "./types"
 
 // The other reusable piece the modular prompt builder needs: every real
-// attempt already lands on disk (integration_runner's own persist_attempt),
+// attempt already lands on disk (cicd_platform_builder's own persist_attempt),
 // this is just the first place anything actually reads that tree back for
 // a human. Not stage-specific: `stage` is a manifest-style input, the same
 // component works for any stage once its own actions.py/routes wire these

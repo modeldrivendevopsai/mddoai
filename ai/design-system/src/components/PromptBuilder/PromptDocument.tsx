@@ -66,7 +66,7 @@ function defaultAttachment(type: AttachmentType): Attachment {
 // ai-research prompt.md files' own shape (a reference/attachment appears
 // inline, right where it's used in the document). There's no separate,
 // pre-existing "system prompt" field: the first "text" attachment IS the
-// system message (see generation_toolkit.prompt_config.resolution's own
+// system message (see generation_toolkit.prompt_constraints.resolution's own
 // resolve_for_call) - add one like any other block, drag a different text
 // block above it to make that one the system message instead. Owns the
 // one real drag-and-drop mechanism this needs: reordering an existing
@@ -268,7 +268,7 @@ export function PromptDocument({
           </div>
           {/* Spelled out once for all three add-buttons, not per-button
               tooltip only: "auto-filled data" in particular names a backend
-              concept (a "context" attachment, generation_toolkit.prompt_config's
+              concept (a "context" attachment, generation_toolkit.prompt_constraints's
               own term) that explains nothing on its own to someone who
               hasn't read that code. */}
           <p style={{ fontFamily: "var(--font-sans)", fontSize: "var(--text-2xs)", color: "var(--text-muted)", margin: 0 }}>

@@ -1,5 +1,5 @@
 """HTTP client for retrieval: fetches real platform documentation for
-integration_runner's docs stage. No fallback on failure, the fetch result is
+cicd_platform_builder's docs stage. No fallback on failure, the fetch result is
 the deliverable, errors propagate as real httpx.HTTPStatusErrors, matching
 ai_layer_client.py and retrieval's own top-level call pattern."""
 import httpx

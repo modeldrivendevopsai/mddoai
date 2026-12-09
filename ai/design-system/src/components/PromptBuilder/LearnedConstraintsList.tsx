@@ -15,7 +15,7 @@ interface LearnedConstraintsListProps {
   // the same as onAdd/onRemove - constraints live in their own separate,
   // never-reverted store, so a reorder needs its own real persistence, not
   // a local-only update an autosave would never pick up (see
-  // generation_toolkit.prompt_config.learned_constraints.reorder_learned_constraints).
+  // generation_toolkit.prompt_constraints.learned_constraints.reorder_learned_constraints).
   onReorder: (constraints: string[]) => void
 }
 
@@ -26,7 +26,7 @@ const MAX_LIST_HEIGHT = "18rem"
 
 // The permanent-rules section (the code calls them learned constraints): a config's own learned_constraints
 // list, applied to every future run (see
-// generation_toolkit.prompt_config.learned_constraints) - distinct enough
+// generation_toolkit.prompt_constraints.learned_constraints) - distinct enough
 // from the rest of the builder (its own add/remove actions, its own input
 // field) to earn its own file, the same one-concern-per-file split every
 // other piece of this component group already has.

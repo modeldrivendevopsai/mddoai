@@ -3,7 +3,7 @@ chat_log.py unit tests: the mechanism that replaces record_event()'s old
 reactor call (see chat_log.py's own module docstring for the full design
 reasoning — clock skew, why raw events are mirrored synchronously while
 narration happens in the background). No real API calls —
-clients/integration_runner_client.get_events is mocked; the reactor itself
+clients/cicd_platform_builder_client.get_events is mocked; the reactor itself
 is swapped for a controllable test double per test (conftest.py's own
 autouse fixture wires the real assistant.react_to_event for the whole
 session, restored after each test here).
@@ -32,7 +32,7 @@ import pytest
 
 import chat_log
 import event_summarization
-from clients import integration_runner_client
+from clients import cicd_platform_builder_client
 
 
 @pytest.fixture
@@ -65,7 +65,7 @@ def _wait_for_narration(run_id: str) -> None:
 
 def test_get_events_mirrors_new_raw_events_immediately(fake_reactor):
     raw_event = {"type": "call_started", "stage": "docs", "data": {"seed_url": "https://x"}, "timestamp": 1.0}
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-1", [raw_event])):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-1", [raw_event])):
         result = chat_log.get_events(run_id="run-1")
 
     # The raw fact is visible on this very call, before narration necessarily ran.
@@ -77,7 +77,7 @@ def test_only_the_newest_of_several_new_events_gets_a_comment(fake_reactor):
         {"type": "call_started", "stage": "docs", "data": {}, "timestamp": 1.0},
         {"type": "call_completed", "stage": "docs", "data": {}, "timestamp": 2.0},
     ]
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-2", events)):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-2", events)):
         chat_log.get_events(run_id="run-2")
     _wait_for_narration("run-2")
 
@@ -95,7 +95,7 @@ def test_a_run_opened_after_it_moved_on_costs_one_comment_not_one_per_event(fake
     # watched mirrored all their events and wrote an LLM comment on each,
     # which spent the provider's per-minute request limit in one go.
     events = [{"type": "call_completed", "stage": "docs", "data": {"n": n}, "timestamp": float(n)} for n in range(30)]
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-bl", events)):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-bl", events)):
         chat_log.get_events(run_id="run-bl")
     _wait_for_narration("run-bl")
 
@@ -109,7 +109,7 @@ def test_the_comment_on_the_newest_event_sees_the_events_before_it(fake_reactor)
         {"type": "call_started", "stage": "docs", "data": {}, "timestamp": 1.0},
         {"type": "call_completed", "stage": "docs", "data": {}, "timestamp": 2.0},
     ]
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-3", events)):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-3", events)):
         chat_log.get_events(run_id="run-3")
     _wait_for_narration("run-3")
 
@@ -130,7 +130,7 @@ def test_constraint_added_events_are_mirrored_but_not_narrated(fake_reactor):
         {"type": "constraint_added", "stage": "atl", "data": {"constraint": "y"}, "timestamp": 2.0},
         {"type": "call_completed", "stage": "atl", "data": {}, "timestamp": 3.0},
     ]
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-9", events)):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-9", events)):
         chat_log.get_events(run_id="run-9")
     _wait_for_narration("run-9")
 
@@ -150,7 +150,7 @@ def test_a_batch_that_ends_in_constraint_added_comments_on_the_newest_event_that
         {"type": "call_completed", "stage": "atl", "data": {}, "timestamp": 1.0},
         {"type": "constraint_added", "stage": "atl", "data": {"constraint": "x"}, "timestamp": 2.0},
     ]
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-ce", events)):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-ce", events)):
         chat_log.get_events(run_id="run-ce")
     _wait_for_narration("run-ce")
 
@@ -165,7 +165,7 @@ def test_narration_failure_falls_back_without_crashing_or_losing_the_event():
     chat_log.set_reactor(_broken_reactor)
     try:
         raw_event = {"type": "call_started", "stage": "docs", "data": {}, "timestamp": 1.0}
-        with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-4", [raw_event])):
+        with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-4", [raw_event])):
             chat_log.get_events(run_id="run-4")
         _wait_for_narration("run-4")
 
@@ -181,7 +181,7 @@ def test_no_reactor_wired_in_falls_back_gracefully():
     chat_log.set_reactor(None)
     try:
         raw_event = {"type": "call_started", "stage": "docs", "data": {}, "timestamp": 1.0}
-        with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-5", [raw_event])):
+        with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-5", [raw_event])):
             chat_log.get_events(run_id="run-5")
         _wait_for_narration("run-5")
 
@@ -194,7 +194,7 @@ def test_no_reactor_wired_in_falls_back_gracefully():
 def test_long_fields_truncated_for_narration_but_not_in_the_mirrored_transcript(fake_reactor):
     long_output = "x" * (event_summarization._REACTION_FIELD_MAX_CHARS + 500)
     raw_event = {"type": "call_completed", "stage": "docs", "data": {"output": long_output}, "timestamp": 1.0}
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-6", [raw_event])):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-6", [raw_event])):
         chat_log.get_events(run_id="run-6")
     _wait_for_narration("run-6")
 
@@ -222,7 +222,7 @@ def test_leaked_fake_tool_call_in_narration_text_is_replaced():
     chat_log.set_reactor(_leaky_reactor)
     try:
         raw_event = {"type": "call_completed", "stage": "docs", "data": {}, "timestamp": 1.0}
-        with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-8", [raw_event])):
+        with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-8", [raw_event])):
             chat_log.get_events(run_id="run-8")
         _wait_for_narration("run-8")
 
@@ -236,9 +236,9 @@ def test_leaked_fake_tool_call_in_narration_text_is_replaced():
 def test_different_runs_get_independent_chat_logs(fake_reactor):
     event_a = {"type": "call_started", "stage": "docs", "data": {"platform_description": "A"}, "timestamp": 1.0}
     event_b = {"type": "call_started", "stage": "docs", "data": {"platform_description": "B"}, "timestamp": 1.0}
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-a", [event_a])):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-a", [event_a])):
         chat_log.get_events(run_id="run-a")
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-b", [event_b])):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-b", [event_b])):
         chat_log.get_events(run_id="run-b")
 
     assert chat_log.get_chat_log("run-a") is not chat_log.get_chat_log("run-b")
@@ -248,7 +248,7 @@ def test_different_runs_get_independent_chat_logs(fake_reactor):
 
 def test_since_index_slices_the_merged_transcript(fake_reactor):
     events = [{"type": "call_started", "stage": "docs", "data": {}, "timestamp": 1.0}]
-    with patch.object(integration_runner_client, "get_events", return_value=_raw_events_response("run-7", events)):
+    with patch.object(cicd_platform_builder_client, "get_events", return_value=_raw_events_response("run-7", events)):
         chat_log.get_events(run_id="run-7")
         _wait_for_narration("run-7")
 
@@ -264,7 +264,7 @@ def test_since_index_slices_the_merged_transcript(fake_reactor):
 
 
 class _FakeRunner:
-    """Stands in for integration_runner's GET /events: it answers from
+    """Stands in for cicd_platform_builder's GET /events: it answers from
     since_index on, and says where its answer starts and how many events the
     run has."""
 
@@ -289,7 +289,7 @@ class _FakeRunner:
 @pytest.fixture
 def runner():
     fake = _FakeRunner("run-p", count=3)
-    with patch.object(integration_runner_client, "get_events", side_effect=fake.get_events):
+    with patch.object(cicd_platform_builder_client, "get_events", side_effect=fake.get_events):
         yield fake
 
 
@@ -319,7 +319,7 @@ def test_a_poll_with_nothing_new_adds_nothing(runner):
 
 
 def test_the_current_run_is_asked_for_by_its_id_after_a_status_call_that_carries_no_events(runner):
-    with patch.object(integration_runner_client, "get_status", return_value={"run_id": "run-p"}) as status:
+    with patch.object(cicd_platform_builder_client, "get_status", return_value={"run_id": "run-p"}) as status:
         result = chat_log.get_events()
 
     status.assert_called_once_with()
@@ -346,7 +346,7 @@ def test_two_polls_that_fetched_the_same_events_add_them_once(runner):
             chat_log.get_events(run_id=run_id)
         return answer
 
-    with patch.object(integration_runner_client, "get_events", side_effect=get_events):
+    with patch.object(cicd_platform_builder_client, "get_events", side_effect=get_events):
         chat_log.get_events(run_id="run-p")
 
     assert _raw_numbers("run-p") == [0, 1, 2]
@@ -368,9 +368,9 @@ def test_events_a_runner_lost_in_a_crash_do_not_make_the_chat_skip_the_ones_it_r
 
 def test_a_runner_that_sends_every_event_and_says_nothing_of_where_they_start_is_still_read_right():
     events = [{"type": "constraint_added", "stage": "docs", "data": {"n": n}, "timestamp": float(n)} for n in range(4)]
-    with patch.object(integration_runner_client, "get_events", side_effect=lambda **kwargs: _raw_events_response("run-q", events[:3])):
+    with patch.object(cicd_platform_builder_client, "get_events", side_effect=lambda **kwargs: _raw_events_response("run-q", events[:3])):
         chat_log.get_events(run_id="run-q")
-    with patch.object(integration_runner_client, "get_events", side_effect=lambda **kwargs: _raw_events_response("run-q", events)):
+    with patch.object(cicd_platform_builder_client, "get_events", side_effect=lambda **kwargs: _raw_events_response("run-q", events)):
         chat_log.get_events(run_id="run-q")
 
     assert _raw_numbers("run-q") == [0, 1, 2, 3]
@@ -398,7 +398,7 @@ def test_events_that_arrive_while_a_narration_is_running_leave_only_the_newest_t
     original = chat_log._reactor
     chat_log.set_reactor(reactor)
     try:
-        with patch.object(integration_runner_client, "get_events", side_effect=runner.get_events):
+        with patch.object(cicd_platform_builder_client, "get_events", side_effect=runner.get_events):
             chat_log.get_events(run_id="run-n")
             assert started.wait(5)
             runner.add(1)
@@ -422,7 +422,7 @@ def test_events_that_arrive_while_a_narration_is_running_leave_only_the_newest_t
 
 def test_events_that_arrive_after_a_narration_finished_are_narrated_by_a_new_thread(fake_reactor):
     runner = _FakeRunner("run-m", count=1, event_type="call_completed")
-    with patch.object(integration_runner_client, "get_events", side_effect=runner.get_events):
+    with patch.object(cicd_platform_builder_client, "get_events", side_effect=runner.get_events):
         chat_log.get_events(run_id="run-m")
         _wait_for_narration("run-m")
         runner.add(1)
@@ -445,7 +445,7 @@ def test_a_narration_thread_that_dies_unexpectedly_does_not_block_the_narration_
         return real(events)
 
     monkeypatch.setattr(chat_log, "summarize_history", summarize_history)
-    with patch.object(integration_runner_client, "get_events", side_effect=runner.get_events):
+    with patch.object(cicd_platform_builder_client, "get_events", side_effect=runner.get_events):
         chat_log.get_events(run_id="run-d")
         _wait_for_narration("run-d")
         runner.add(1)

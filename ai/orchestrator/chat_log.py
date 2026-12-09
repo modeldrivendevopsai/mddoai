@@ -1,12 +1,12 @@
 """orchestrator's own chat log per run — the run's conversation transcript.
 
-integration_runner produces raw pipeline facts (call_started, call_completed,
+cicd_platform_builder produces raw pipeline facts (call_started, call_completed,
 call_failed, review_approved, review_rejected, constraint_added, ...) and
 knows nothing about chat or narration. This module is the one place that
 turns those facts into a running conversation: every new raw event it
 notices is mirrored into this run's transcript as a fact, and the newest of
 them (leaving out the _NOT_NARRATED types below) is also given a short comment,
-from the wired-in reactor (see set_reactor(), same pattern integration_runner's
+from the wired-in reactor (see set_reactor(), same pattern cicd_platform_builder's
 own pipeline.py used before this split, just relocated), appended as its own
 "message" turn. Older events in the same batch get no comment, so a run that
 moved on while nobody watched costs one LLM call, not one per event. A human's chat message and its answer (see assistant.py)
@@ -15,10 +15,10 @@ same list, in
 real arrival order, so this is genuinely one merged, ordered chat transcript
 per run, not separate streams stitched together after the fact.
 
-An earlier design merged integration_runner's raw events with locally
+An earlier design merged cicd_platform_builder's raw events with locally
 generated narration by sorting on timestamp. Rejected: a narration's
 timestamp comes from this process's clock, the raw event's from
-integration_runner's — real clock skew between two containers can sort a
+cicd_platform_builder's — real clock skew between two containers can sort a
 comment before the thing it's commenting on. Keeping one single, local,
 append-only list per run side-steps that entirely, playing the exact role
 IntegrationRun.events played before this split, just relocated to the
@@ -37,7 +37,7 @@ import threading
 import time
 from typing import Callable
 
-from clients import integration_runner_client
+from clients import cicd_platform_builder_client
 from event_summarization import summarize_for_reaction, summarize_history
 
 logger = logging.getLogger(__name__)
@@ -86,13 +86,13 @@ def set_reactor(reactor: Callable[[dict, list[dict] | None], dict]) -> None:
 
 class ChatLog:
     """One run's chat transcript: the AI's comments on what
-    integration_runner reported, plus the human's own messages and replies
+    cicd_platform_builder reported, plus the human's own messages and replies
     from accept_message(), one ordered, append-only list."""
 
     def __init__(self, run_id: str | None = None, store=None):
         self.run_id = run_id
         self.events: list[dict] = []
-        self.raw_seen: int = 0   # how many of integration_runner's raw events are already reflected here
+        self.raw_seen: int = 0   # how many of cicd_platform_builder's raw events are already reflected here
         # Reentrant, so add() can be called by a caller that already holds it
         # to read the chat and add to it in one step.
         self.lock = threading.RLock()
@@ -183,7 +183,7 @@ def end_reply(chat: ChatLog, message: dict, outcome: list[dict], new_run_chat: C
         _reply_slot.release()
 
 
-# One chat log per run, keyed by integration_runner's real run_id. They are
+# One chat log per run, keyed by cicd_platform_builder's real run_id. They are
 # kept on disk through the store set by load_saved(), and come back after a
 # restart. A run with no saved chat gets a fresh one, all its events are
 # mirrored at the first poll, and only the newest is commented on.
@@ -202,7 +202,7 @@ def load_saved(store) -> None:
 
 def get_chat_log(run_id: str) -> ChatLog:
     """The real ChatLog for a run, creating one if there is none. Used by assistant.py to record a human's message and its answer
-    without going through get_events()'s integration_runner round-trip
+    without going through get_events()'s cicd_platform_builder round-trip
     first."""
     return _chat_logs.setdefault(run_id, ChatLog(run_id, _store))
 
@@ -277,7 +277,7 @@ def _narrate_in_background(chat: ChatLog, run_id: str, new_raw_events: list[dict
 
 
 def get_events(run_id: str | None = None, since_index: int = 0) -> dict:
-    """The merged view GET /events actually returns: integration_runner's
+    """The merged view GET /events actually returns: cicd_platform_builder's
     real current state (current_stage/busy/model/run_id) plus this run's
     full chat transcript (mirrored raw events, their narration, and
     chat message turns), sliced from since_index, plus whether a chat
@@ -294,9 +294,9 @@ def get_events(run_id: str | None = None, since_index: int = 0) -> dict:
     if run_id is None:
         # Which run is current, without its events. They come next, and only
         # the new ones.
-        run_id = integration_runner_client.get_status()["run_id"]
+        run_id = cicd_platform_builder_client.get_status()["run_id"]
     chat = get_chat_log(run_id)
-    raw = dict(integration_runner_client.get_events(since_index=chat.raw_seen, run_id=run_id))
+    raw = dict(cicd_platform_builder_client.get_events(since_index=chat.raw_seen, run_id=run_id))
     # Where in the run's events the ones sent start, and how many it has in
     # all. A runner that sends every event says neither: they start at 0.
     offset = raw.pop("offset", 0)

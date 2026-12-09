@@ -12,8 +12,8 @@ import tool_calling
 import tools
 from chat_log import ChatLog
 from chat_store import ChatStore
-from clients import integration_runner_client, journal_client
-from clients.integration_runner_client import IntegrationRunnerError
+from clients import cicd_platform_builder_client, journal_client
+from clients.cicd_platform_builder_client import CicdPlatformBuilderError
 
 client = TestClient(main.app)
 
@@ -43,7 +43,7 @@ def _journal_holds_the_chat():
 
 
 def _runner_deletes(result=None):
-    return patch.object(integration_runner_client, "delete_run", return_value=result or {"deleted": RUN_ID})
+    return patch.object(cicd_platform_builder_client, "delete_run", return_value=result or {"deleted": RUN_ID})
 
 
 # --- the route -----------------------------------------------------------------------
@@ -69,7 +69,7 @@ def test_deleting_a_run_deletes_it_in_the_runner_and_removes_its_chat_here_and_i
 def test_a_refused_delete_passes_on_the_runners_status_and_reason_and_keeps_the_chat(_chats_in_the_journal, status, reason):
     _a_chat_with_a_turn(_chats_in_the_journal)
 
-    with patch.object(integration_runner_client, "delete_run", side_effect=IntegrationRunnerError(status, reason)):
+    with patch.object(cicd_platform_builder_client, "delete_run", side_effect=CicdPlatformBuilderError(status, reason)):
         response = client.delete(f"/runs/{RUN_ID}")
 
     assert (response.status_code, response.json()["detail"]) == (status, reason)
@@ -131,7 +131,7 @@ def test_the_list_tool_gives_what_is_needed_to_pick_a_run_and_nothing_more():
         {"run_id": "r1", "platform_name": None, "current_stage": "docs", "busy": False, "is_current": False, "started_at": None},
     ]
 
-    with patch.object(integration_runner_client, "list_runs", return_value=runs):
+    with patch.object(cicd_platform_builder_client, "list_runs", return_value=runs):
         result = _dispatch("list_runs", {})
 
     assert [r["run_id"] for r in result["runs"]] == ["r2", "r1"]

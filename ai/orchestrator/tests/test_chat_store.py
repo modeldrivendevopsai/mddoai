@@ -258,7 +258,7 @@ def test_a_restart_mirrors_and_narrates_nothing_twice():
         return {"message": f"Narrated: {event['type']}", "model": "m"}
 
     raw = _raw(["call_started", "call_completed"])
-    with patch.object(chat_log, "_reactor", reactor), patch.object(chat_log.integration_runner_client, "get_events", return_value=raw):
+    with patch.object(chat_log, "_reactor", reactor), patch.object(chat_log.cicd_platform_builder_client, "get_events", return_value=raw):
         chat_log.get_events("r1")
         _wait_for_narration("r1")
         before = chat_log.get_events("r1")["events"]
@@ -275,7 +275,7 @@ def test_a_poll_with_nothing_new_makes_no_request_to_the_journal():
     chat_log.load_saved(ChatStore())
     raw = _raw(["constraint_added"])
 
-    with patch.object(chat_log.integration_runner_client, "get_events", return_value=raw):
+    with patch.object(chat_log.cicd_platform_builder_client, "get_events", return_value=raw):
         chat_log.get_events("r1")
         journal_client.httpx.request.reset_mock()
         for _ in range(5):
@@ -293,14 +293,14 @@ def test_an_event_that_arrives_after_a_restart_is_narrated_once():
         return {"message": "ok", "model": "m"}
 
     with patch.object(chat_log, "_reactor", reactor):
-        with patch.object(chat_log.integration_runner_client, "get_events", return_value=_raw(["call_started"])):
+        with patch.object(chat_log.cicd_platform_builder_client, "get_events", return_value=_raw(["call_started"])):
             chat_log.get_events("r1")
             _wait_for_narration("r1")
-        with patch.object(chat_log.integration_runner_client, "get_events", return_value=_raw(["call_started", "call_completed"])):
+        with patch.object(chat_log.cicd_platform_builder_client, "get_events", return_value=_raw(["call_started", "call_completed"])):
             chat_log.get_events("r1")
             _wait_for_narration("r1")
         _restart()
-        with patch.object(chat_log.integration_runner_client, "get_events", return_value=_raw(["call_started", "call_completed", "call_failed"])):
+        with patch.object(chat_log.cicd_platform_builder_client, "get_events", return_value=_raw(["call_started", "call_completed", "call_failed"])):
             chat_log.get_events("r1")
             _wait_for_narration("r1")
 
@@ -311,7 +311,7 @@ def test_events_that_are_mirrored_but_not_narrated_are_kept_too():
     chat_log.load_saved(ChatStore())
     raw = _raw(["constraint_added"])
 
-    with patch.object(chat_log.integration_runner_client, "get_events", return_value=raw):
+    with patch.object(chat_log.cicd_platform_builder_client, "get_events", return_value=raw):
         chat_log.get_events("r1")
         kept = _kept()
         _restart()

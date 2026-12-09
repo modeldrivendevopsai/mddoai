@@ -25,7 +25,7 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 # generated sources and classes of a metamodel are well under a few MB zipped.
 MAX_COMPILED_BYTES = 20 * 1024 * 1024
 
-# How many saved versions of one prompt config are kept, the oldest pruned first.
+# How many saved versions of one prompt-constraints set are kept, the oldest pruned first.
 # Engineering guess: saves of unchanged content are not versions, so what is left is
 # real edits, and a config edited every day for months stays well under it.
 MAX_PROMPT_VERSIONS = 200

@@ -7,7 +7,7 @@ import type {
   LearnedConstraintsUpdate,
   ManifestEntry,
   MessageResponse,
-  PromptConfig,
+  PromptConstraints,
   PromptDiff,
   PromptPreview,
   Provider,
@@ -337,46 +337,46 @@ export async function setModel(model?: string): Promise<{ model: string | null }
 }
 
 // --- Modular prompt builder + attempts browser (see ai/orchestrator's own
-// routes/prompt_config.py, routes/attempts.py, both thin proxies down to
-// integration_runner then that stage's own real agent) - psm, atl, and
+// routes/prompt_constraints.py, routes/attempts.py, both thin proxies down to
+// cicd_platform_builder then that stage's own real agent) - psm, atl, and
 // acceleo all expose this same real endpoint shape, so one stage-
 // parameterized function set backs all three rather than hand-duplicating
 // ~15 near-identical wrapper functions per stage. -----------------------
 
 export type PromptBuilderStage = "psm" | "atl" | "acceleo"
 
-export async function getPromptConfig(stage: PromptBuilderStage, name: string): Promise<PromptConfig> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}`)
-  if (!res.ok) throw await errorFor("Prompt config", res)
+export async function getPromptConstraints(stage: PromptBuilderStage, name: string): Promise<PromptConstraints> {
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}`)
+  if (!res.ok) throw await errorFor("Prompt constraints", res)
   return res.json()
 }
 
-export async function savePromptConfig(
+export async function savePromptConstraints(
   stage: PromptBuilderStage,
   name: string,
-  config: PromptConfig,
+  config: PromptConstraints,
   options?: { keepalive?: boolean }
-): Promise<PromptConfig> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}`, {
+): Promise<PromptConstraints> {
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(config),
     keepalive: options?.keepalive,
   })
-  if (!res.ok) throw await errorFor("Save prompt config", res)
+  if (!res.ok) throw await errorFor("Save prompt constraints", res)
   return res.json()
 }
 
-export async function previewPromptConfig(
+export async function previewPromptConstraints(
   stage: PromptBuilderStage,
   name: string,
-  config: PromptConfig
+  config: PromptConstraints
 ): Promise<PromptPreview> {
   // Sends the caller's own current, unsaved draft as the request body so
   // the preview reflects that draft exactly, not whatever the last Save
   // left on disk (see ai/orchestrator's own preview endpoints, all the way
-  // down to generation_toolkit.prompt_config.resolution.resolve_config).
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/preview`, {
+  // down to generation_toolkit.prompt_constraints.resolution.resolve_config).
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(config),
@@ -391,34 +391,34 @@ export async function listAvailableFiles(stage: PromptBuilderStage): Promise<str
   return (await res.json()).files
 }
 
-export async function getPromptConfigHistory(stage: PromptBuilderStage, name: string): Promise<string[]> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/history`)
+export async function getPromptConstraintsHistory(stage: PromptBuilderStage, name: string): Promise<string[]> {
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/history`)
   if (!res.ok) throw await errorFor("Prompt history", res)
   return (await res.json()).versions
 }
 
-export async function diffPromptConfigVersions(
+export async function diffPromptConstraintsVersions(
   stage: PromptBuilderStage,
   name: string,
   versionA: string,
   versionB: string
 ): Promise<PromptDiff> {
   const params = new URLSearchParams({ a: versionA, b: versionB })
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/diff?${params}`)
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/diff?${params}`)
   if (!res.ok) throw await errorFor("Prompt diff", res)
   return res.json()
 }
 
 // "Revert to default" is not a separate function or endpoint: the shipped
-// default is just the oldest entry in the same history getPromptConfigHistory
+// default is just the oldest entry in the same history getPromptConstraintsHistory
 // returns (see design-system's own SHIPPED_DEFAULT_VERSION), restored
 // through this exact same call with that entry's own version id.
-export async function restorePromptConfigVersion(
+export async function restorePromptConstraintsVersion(
   stage: PromptBuilderStage,
   name: string,
   version: string
-): Promise<PromptConfig> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/restore/${version}`, {
+): Promise<PromptConstraints> {
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/restore/${version}`, {
     method: "POST",
   })
   if (!res.ok) throw await errorFor("Restore prompt version", res)
@@ -426,7 +426,7 @@ export async function restorePromptConfigVersion(
 }
 
 export async function checkPromptReferences(stage: PromptBuilderStage, name: string): Promise<BrokenReference[]> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/check-references`)
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/check-references`)
   if (!res.ok) throw await errorFor("Check prompt references", res)
   return (await res.json()).broken
 }
@@ -436,7 +436,7 @@ export async function addLearnedConstraints(
   name: string,
   constraints: string[]
 ): Promise<LearnedConstraintsUpdate> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/learned-constraints`, {
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/learned-constraints`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ constraints }),
@@ -450,7 +450,7 @@ export async function removeLearnedConstraint(
   name: string,
   constraint: string
 ): Promise<LearnedConstraintsUpdate> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/learned-constraints`, {
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/learned-constraints`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ constraint }),
@@ -464,7 +464,7 @@ export async function reorderLearnedConstraints(
   name: string,
   constraints: string[]
 ): Promise<LearnedConstraintsUpdate> {
-  const res = await fetch(`/orchestrator-api/${stage}/prompt-config/${name}/learned-constraints/reorder`, {
+  const res = await fetch(`/orchestrator-api/${stage}/prompt-constraints/${name}/learned-constraints/reorder`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ constraints }),

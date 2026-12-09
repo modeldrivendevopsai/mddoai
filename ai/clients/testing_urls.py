@@ -11,7 +11,7 @@ for _name, _address in (
     ("AI_LAYER_URL", "http://ai-layer.test:8000"),
     ("ATL_AGENT_URL", "http://atl-agent.test:8070"),
     ("EXECUTION_AGENT_URL", "http://execution-agent.test:8090"),
-    ("INTEGRATION_RUNNER_URL", "http://integration-runner.test:8050"),
+    ("CICD_PLATFORM_BUILDER_URL", "http://cicd-platform-builder.test:8050"),
     ("JOURNAL_URL", "http://journal.test:8120"),
     ("PIM_AGENT_URL", "http://pim-agent.test:8030"),
     ("PSM_AGENT_URL", "http://psm-agent.test:8040"),

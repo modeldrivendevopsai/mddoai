@@ -55,7 +55,7 @@ export type OrchestratorEventType =
   | "message"
   | "message_failed"
 
-// The types integration_runner itself reports as raw pipeline facts — a
+// The types cicd_platform_builder itself reports as raw pipeline facts — a
 // real signal that a run has actually started. The others (tool_called,
 // user_message, message, message_failed) are chat-layer-only: a chat message
 // adds them for a plain conversational turn too, even when the LLM decides not to
@@ -80,7 +80,7 @@ export interface OrchestratorEvent {
   stage: StageId | null
   timestamp: number
   // Every structured event type above except "message"/"user_message"
-  // carries "data" — the real, complete fact integration_runner (or, for
+  // carries "data" — the real, complete fact cicd_platform_builder (or, for
   // tool_called, orchestrator itself) recorded, not just prose about it.
   // "message"/"user_message" carry "text" instead, plus "model" naming
   // which LLM produced that reply (null for a purely structured event, or
@@ -98,7 +98,7 @@ export interface EventsResponse {
   // False for a past run's frozen event log (see main.py's /events?run_id=),
   // true for the live run — the seam the frontend uses to go read-only.
   is_current: boolean
-  // The real run this response describes — always present (integration_runner's
+  // The real run this response describes — always present (cicd_platform_builder's
   // own /events always reports it, see chat_log.get_events()), whether this
   // is the live run or a past one being viewed read-only. The attempts
   // browser needs this real id to know which run's own attempt tree to read.
@@ -297,11 +297,11 @@ export interface Provider {
 export type DocsOptions = Omit<RerunOverrides, "seed_url">
 
 // --- Modular prompt builder ------------------------------------------------
-// Mirrors the backend's own real prompt-config shapes exactly: an
+// Mirrors the backend's own real prompt-constraints shapes exactly: an
 // attachment-based document plus a permanent learned-constraints list,
 // persisted and resolved by a shared backend library every generation
 // service reuses. Not psm-specific: the same shapes apply to every stage
-// with a real, editable prompt config (psm, atl, acceleo today) - "name"
+// with a real, editable prompt constraints (psm, atl, acceleo today) - "name"
 // is that stage's own mode string ("generation", "comparison", ...);
 // there's exactly one config per name.
 
@@ -320,9 +320,9 @@ export interface PromptAttachment {
   key?: string
 }
 
-export interface PromptConfig {
+export interface PromptConstraints {
   // No system_prompt field: a config's own first "text" attachment IS the
-  // system message (see generation_toolkit.prompt_config.resolution's own
+  // system message (see generation_toolkit.prompt_constraints.resolution's own
   // resolve_for_call) - built and reordered the same way as every other
   // attachment, not a separate field.
   attachments: PromptAttachment[]
@@ -375,9 +375,9 @@ export interface BrokenReference {
 }
 
 // What adding/removing/promoting a learned constraint actually returns -
-// just the real, current list, not a full PromptConfig. Constraints live
+// just the real, current list, not a full PromptConstraints. Constraints live
 // in their own separate, never-reverted store on the backend (see
-// generation_toolkit.prompt_config.learned_constraints), entirely outside
+// generation_toolkit.prompt_constraints.learned_constraints), entirely outside
 // the versioned attachments/text a Save/Revert/Restore touches, so none of
 // these three actions has a "_version" or "attachments" to plausibly hand
 // back any more.
@@ -404,7 +404,7 @@ export interface AttemptArtifact {
 }
 
 // One attempt's real persisted files (see
-// integration_runner/stages/_attempts_read.py's own read_attempt).
+// cicd_platform_builder/stages/_attempts_read.py's own read_attempt).
 // prompt/prompt_version are null for a stage with no real, config-driven
 // prompt yet (every stage besides psm's own generation-mode calls today).
 export interface AttemptDetail {

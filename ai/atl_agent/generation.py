@@ -15,7 +15,7 @@ transformation from this run's own real PIM/PSM artifacts, there's no
 have.
 
 The system prompt and the parts fed into it are not hardcoded here: they
-come from a real, UI-editable prompt config (generation_toolkit.prompt_config),
+come from a real, UI-editable prompt constraints (generation_toolkit.prompt_constraints),
 resolved the same way psm_agent's own generation.py does. The prompt folder this
 service is given holds them, beginning from the starting content the repository ships.
 """
@@ -23,8 +23,8 @@ from generation_toolkit.generation_agent import run_with_retry
 from generation_toolkit.mock_chain import MOCK_ATL, MOCK_PSM_ECORE, mock_generation_result
 from generation_toolkit.attachments.uploads import UploadedFiles
 from generation_toolkit.prompt_builder import build_prompt
-from generation_toolkit.prompt_config import rendering
-from generation_toolkit.prompt_config import resolution as prompt_resolution
+from generation_toolkit.prompt_constraints import rendering
+from generation_toolkit.prompt_constraints import resolution as prompt_resolution
 
 from clients import validator_agent_client
 
@@ -74,7 +74,7 @@ def generate(
     `round_constraints` is run_with_retry()'s own per-run concept (see its
     own docstring), deliberately distinct from this function's own
     `config.get("learned_constraints", ...)` above, a permanent, cross-run
-    concept a human explicitly promotes - the caller (integration_runner's
+    concept a human explicitly promotes - the caller (cicd_platform_builder's
     own atl_stage) is expected to persist round_constraints as real,
     per-run constraints so the next real retry builds on everything this
     call already spent real LLM rounds discovering, instead of starting

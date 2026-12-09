@@ -13,11 +13,11 @@ import { useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { AutoSaveCallbacks } from "./useAutoSave"
 import { useAutoSave } from "./useAutoSave"
-import type { BrokenReference, PromptConfig } from "./types"
+import type { BrokenReference, PromptConstraints } from "./types"
 
-const BASE: PromptConfig = { attachments: [{ id: "a", name: "A", type: "text", content: "one" }] }
+const BASE: PromptConstraints = { attachments: [{ id: "a", name: "A", type: "text", content: "one" }] }
 
-function withContent(config: PromptConfig, content: string): PromptConfig {
+function withContent(config: PromptConstraints, content: string): PromptConstraints {
   return { ...config, attachments: [{ ...config.attachments[0], content }] }
 }
 
@@ -40,8 +40,8 @@ function httpError(status: number, message = "failed"): Error {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function useHarness(initial: PromptConfig, onSave: AutoSaveCallbacks["onSave"]) {
-  const [config, setConfig] = useState<PromptConfig | null>(initial)
+function useHarness(initial: PromptConstraints, onSave: AutoSaveCallbacks["onSave"]) {
+  const [config, setConfig] = useState<PromptConstraints | null>(initial)
   const onCheckReferences = () => Promise.resolve([] as BrokenReference[])
   const onBroken: (broken: BrokenReference[]) => void = () => undefined
   const autoSave = useAutoSave(config, setConfig, { onSave, onCheckReferences }, onBroken)
@@ -65,7 +65,7 @@ describe("useAutoSave", () => {
   }, 10000)
 
   it("never lets a second save overlap the first - a later edit waits its turn", async () => {
-    const first = deferred<PromptConfig>()
+    const first = deferred<PromptConstraints>()
     const onSave = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue({ ...BASE, _version: "v2" })
     const { result } = renderHook(() => useHarness(BASE, onSave))
 
@@ -124,7 +124,7 @@ describe("useAutoSave", () => {
   })
 
   it("still fires a save that was queued behind an in-flight one, even after the component unmounts", async () => {
-    const first = deferred<PromptConfig>()
+    const first = deferred<PromptConstraints>()
     const onSave = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue({ ...BASE, _version: "v2" })
     const { result, unmount } = renderHook(() => useHarness(BASE, onSave))
 
@@ -148,7 +148,7 @@ describe("useAutoSave", () => {
 
   it("never saves a freshly added file attachment until a path is actually picked", async () => {
     const onSave = vi.fn().mockResolvedValue({ ...BASE, _version: "v1" })
-    const withEmptyFile: PromptConfig = {
+    const withEmptyFile: PromptConstraints = {
       attachments: [...BASE.attachments, { id: "b", name: "New file reference", type: "file", path: "" }],
     }
     const { result } = renderHook(() => useHarness(BASE, onSave))
@@ -172,7 +172,7 @@ describe("useAutoSave", () => {
 
   it("never saves a freshly added auto-filled-data attachment until a key is actually picked", async () => {
     const onSave = vi.fn().mockResolvedValue({ ...BASE, _version: "v1" })
-    const withEmptyContext: PromptConfig = {
+    const withEmptyContext: PromptConstraints = {
       attachments: [...BASE.attachments, { id: "b", name: "New auto-filled data", type: "context", key: "" }],
     }
     const { result } = renderHook(() => useHarness(BASE, onSave))

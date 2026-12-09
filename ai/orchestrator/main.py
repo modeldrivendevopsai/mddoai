@@ -8,9 +8,9 @@ from pydantic import BaseModel, Field
 import assistant
 import chat_log
 from chat_store import ChatStore
-from clients import ai_layer_client, integration_runner_client, journal_client
+from clients import ai_layer_client, cicd_platform_builder_client, journal_client
 from clients.agent_service_errors import AgentServiceError
-from clients.integration_runner_client import IntegrationRunnerError
+from clients.cicd_platform_builder_client import CicdPlatformBuilderError
 from run_removal import remove_run
 
 # Every new raw pipeline event chat_log notices gets narrated via the
@@ -29,12 +29,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="MDDOAI Orchestrator", lifespan=lifespan)
 
 
-@app.exception_handler(IntegrationRunnerError)
-def integration_runner_error_handler(request: Request, exc: IntegrationRunnerError):
-    """integration_runner's own busy/stale-stage/unknown-run errors, caught
+@app.exception_handler(CicdPlatformBuilderError)
+def cicd_platform_builder_error_handler(request: Request, exc: CicdPlatformBuilderError):
+    """cicd_platform_builder's own busy/stale-stage/unknown-run errors, caught
     once here instead of a try/except at every endpoint below: this is what
     lets every endpoint stay a plain, thin forwarding call. Reconstructs
-    the real status code and message integration_runner itself reported,
+    the real status code and message cicd_platform_builder itself reported,
     rather than degrading to a generic httpx error string."""
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
@@ -102,7 +102,7 @@ def events_endpoint(since_index: int = 0, run_id: str | None = None):
 
 @app.get("/runs")
 def runs_endpoint():
-    return integration_runner_client.list_runs()
+    return cicd_platform_builder_client.list_runs()
 
 
 @app.post("/model")
@@ -110,7 +110,7 @@ def model_endpoint(request: ModelRequest):
     """Changes the model for the rest of the run, not just what /start chose,
     every subsequent real chat() call picks this up. None means ai-layer's
     own automatic routing."""
-    return integration_runner_client.set_model(request.model)
+    return cicd_platform_builder_client.set_model(request.model)
 
 
 @app.post("/start", status_code=202)
@@ -118,7 +118,7 @@ def start_endpoint(request: StartRequest):
     docs_options = request.model_dump(
         include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock"}, exclude_none=True
     )
-    return integration_runner_client.start_pipeline(
+    return cicd_platform_builder_client.start_pipeline(
         request.platform_description, request.seed_url, request.model, docs_options
     )
 
@@ -127,17 +127,17 @@ def start_endpoint(request: StartRequest):
 def reset_endpoint():
     """Replaces the current run with a fresh, blank one — the empty-state
     counterpart to /start, and the "give up on this one" counterpart to
-    /resume below. The old run isn't deleted, integration_runner keeps it
+    /resume below. The old run isn't deleted, cicd_platform_builder keeps it
     in its own run history, it just stops being current."""
-    return integration_runner_client.reset_pipeline()
+    return cicd_platform_builder_client.reset_pipeline()
 
 
 @app.post("/resume/{run_id}")
 def resume_endpoint(run_id: str):
     """Makes a past run current again, so it can be approved/retried/
     messaged like any other live run, picking up exactly where it left
-    off. 404 for an unknown run_id, surfaced via IntegrationRunnerError."""
-    return integration_runner_client.resume_run(run_id)
+    off. 404 for an unknown run_id, surfaced via CicdPlatformBuilderError."""
+    return cicd_platform_builder_client.resume_run(run_id)
 
 
 @app.delete("/runs/{run_id}")
@@ -145,7 +145,7 @@ def delete_run_endpoint(run_id: str):
     """Deletes a past run for good: its history, its chat and the files of its
     attempts, the same action as the delete_run chat tool. 404 for an unknown
     run, 409 for the current run or a run a platform was published from, with
-    the reason, surfaced via IntegrationRunnerError."""
+    the reason, surfaced via CicdPlatformBuilderError."""
     return remove_run(run_id)
 
 
@@ -162,8 +162,8 @@ def fork_endpoint(request: ForkRequest):
     me fix that one instead of redoing the whole pipeline." source_run
     itself is untouched. 404 for an unknown source_run_id, 400 for a stage
     that isn't real or that source_run never actually reached, both
-    surfaced via IntegrationRunnerError."""
-    return integration_runner_client.fork_run(request.source_run_id, request.from_stage)
+    surfaced via CicdPlatformBuilderError."""
+    return cicd_platform_builder_client.fork_run(request.source_run_id, request.from_stage)
 
 
 class PublishRequest(BaseModel):
@@ -178,7 +178,7 @@ class PublishRequest(BaseModel):
 @app.get("/publish")
 def publish_defaults_endpoint():
     """What /publish would use for the current run when given nothing."""
-    return integration_runner_client.get_publish_defaults()
+    return cicd_platform_builder_client.get_publish_defaults()
 
 
 @app.post("/publish")
@@ -186,7 +186,7 @@ def publish_endpoint(request: PublishRequest):
     """Publishes the current, completed run's platform: the same action as the
     publish_platform chat tool."""
     try:
-        return integration_runner_client.publish(request.name, request.output_filename, request.run_id, request.version)
+        return cicd_platform_builder_client.publish(request.name, request.output_filename, request.run_id, request.version)
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail="Publishing is unavailable right now, try again shortly.")
 
@@ -252,16 +252,16 @@ def providers_endpoint():
 def stages_endpoint():
     """Static pipeline metadata (stage list, LLM-narration descriptions,
     and the fuller per-stage input/output/real detail) - a thin proxy to
-    integration_runner's own real GET /stages, the same shape
+    cicd_platform_builder's own real GET /stages, the same shape
     tools.stage_metadata() already fetches for the system prompt, exposed
     here too so the UI can explain a stage to a human, not just narrate it
     to an LLM."""
-    return integration_runner_client.get_stage_metadata()
+    return cicd_platform_builder_client.get_stage_metadata()
 
 
 @app.post("/review/{stage_id}")
 def review_endpoint(stage_id: str, request: ReviewRequest):
-    result = integration_runner_client.review(stage_id, request.approved, request.correction)
+    result = cicd_platform_builder_client.review(stage_id, request.approved, request.correction)
     if result["status"] == "started":
         return JSONResponse(status_code=202, content=result)
     return result
@@ -270,7 +270,7 @@ def review_endpoint(stage_id: str, request: ReviewRequest):
 @app.post("/rerun/{stage_id}", status_code=202)
 def rerun_endpoint(stage_id: str, request: RerunRequest | None = None):
     overrides = request.overrides.model_dump(exclude_none=True) if request and request.overrides else None
-    return integration_runner_client.rerun_stage(stage_id, overrides)
+    return cicd_platform_builder_client.rerun_stage(stage_id, overrides)
 
 
 @app.post("/message", status_code=202)
@@ -299,10 +299,10 @@ def message_endpoint(request: MessageRequest, background_tasks: BackgroundTasks)
 
 
 # --- Run/attempt introspection ---------------------------------------------------
-# Generic, stage-agnostic: thin proxy to integration_runner's own
+# Generic, stage-agnostic: thin proxy to cicd_platform_builder's own
 # /runs/{run_id}/manifest and /runs/{run_id}/{stage}/{attempt}.
-# IntegrationRunnerError (404 for an unknown run/attempt) is handled once,
-# above, by integration_runner_error_handler - no try/except needed here.
+# CicdPlatformBuilderError (404 for an unknown run/attempt) is handled once,
+# above, by cicd_platform_builder_error_handler - no try/except needed here.
 
 
 _HISTORY_UNAVAILABLE = "The run's history cannot be reached right now, try again shortly."
@@ -311,7 +311,7 @@ _HISTORY_UNAVAILABLE = "The run's history cannot be reached right now, try again
 @app.get("/runs/{run_id}/manifest")
 def manifest_endpoint(run_id: str):
     try:
-        return {"attempts": integration_runner_client.get_run_manifest(run_id)}
+        return {"attempts": cicd_platform_builder_client.get_run_manifest(run_id)}
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail=_HISTORY_UNAVAILABLE)
 
@@ -319,31 +319,31 @@ def manifest_endpoint(run_id: str):
 @app.get("/runs/{run_id}/evolution")
 def evolution_endpoint(run_id: str):
     try:
-        return integration_runner_client.get_run_evolution(run_id)
+        return cicd_platform_builder_client.get_run_evolution(run_id)
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail=_HISTORY_UNAVAILABLE)
 
 
 @app.get("/runs/{run_id}/{stage}/{attempt}")
 def attempt_endpoint(run_id: str, stage: str, attempt: str):
-    return integration_runner_client.get_attempt(run_id, stage, attempt)
+    return cicd_platform_builder_client.get_attempt(run_id, stage, attempt)
 
 
-# --- Prompt-config CRUD (psm/atl/acceleo) -----------------------------------------
+# --- Prompt-constraints CRUD (psm/atl/acceleo) -----------------------------------------
 # Each of these three real, separate services (psm_agent, atl_agent,
-# acceleo_agent) exposes an identically-shaped prompt-config surface,
-# reached through integration_runner's own matching /psm, /atl, /acceleo
-# proxy routes (see clients/integration_runner_client.py's own
-# get_psm_prompt_config/get_atl_prompt_config/get_acceleo_prompt_config
+# acceleo_agent) exposes an identically-shaped prompt-constraints surface,
+# reached through cicd_platform_builder's own matching /psm, /atl, /acceleo
+# proxy routes (see clients/cicd_platform_builder_client.py's own
+# get_psm_prompt_constraints/get_atl_prompt_constraints/get_acceleo_prompt_constraints
 # etc.). One shared request-body shape per concern below (all three
 # services' real config schema is identical), one endpoint group per
-# prefix - ui-host never reaches integration_runner directly, only through
+# prefix - ui-host never reaches cicd_platform_builder directly, only through
 # this service, the same rule every other endpoint above already follows.
 
 
 class SaveConfigRequest(BaseModel):
     # No system_prompt field: a config's own first "text" attachment IS
-    # the system message (see each real service's own PromptConfigBody,
+    # the system message (see each real service's own PromptConstraintsBody,
     # the real schema this pass-through mirrors). No learned_constraints
     # field either: those live in their own separate, never-reverted
     # store, not in what Save/Preview's own body carries.
@@ -369,210 +369,210 @@ class PromoteConstraintsRequest(BaseModel):
 # --- psm ---
 
 
-@app.get("/psm/prompt-config/{name}")
-def psm_get_prompt_config_endpoint(name: str):
-    return integration_runner_client.get_psm_prompt_config(name)
+@app.get("/psm/prompt-constraints/{name}")
+def psm_get_prompt_constraints_endpoint(name: str):
+    return cicd_platform_builder_client.get_psm_prompt_constraints(name)
 
 
-@app.put("/psm/prompt-config/{name}")
-def psm_save_prompt_config_endpoint(name: str, request: SaveConfigRequest):
-    return integration_runner_client.save_psm_prompt_config(name, request.model_dump())
+@app.put("/psm/prompt-constraints/{name}")
+def psm_save_prompt_constraints_endpoint(name: str, request: SaveConfigRequest):
+    return cicd_platform_builder_client.save_psm_prompt_constraints(name, request.model_dump())
 
 
-@app.get("/psm/prompt-config/{name}/history")
-def psm_prompt_config_history_endpoint(name: str):
-    return {"versions": integration_runner_client.get_psm_prompt_config_history(name)}
+@app.get("/psm/prompt-constraints/{name}/history")
+def psm_prompt_constraints_history_endpoint(name: str):
+    return {"versions": cicd_platform_builder_client.get_psm_prompt_constraints_history(name)}
 
 
-@app.get("/psm/prompt-config/{name}/diff")
-def psm_prompt_config_diff_endpoint(name: str, a: str, b: str):
-    return integration_runner_client.diff_psm_prompt_config_versions(name, a, b)
+@app.get("/psm/prompt-constraints/{name}/diff")
+def psm_prompt_constraints_diff_endpoint(name: str, a: str, b: str):
+    return cicd_platform_builder_client.diff_psm_prompt_constraints_versions(name, a, b)
 
 
-@app.post("/psm/prompt-config/{name}/restore/{version}")
-def psm_restore_prompt_config_endpoint(name: str, version: str):
-    return integration_runner_client.restore_psm_prompt_config_version(name, version)
+@app.post("/psm/prompt-constraints/{name}/restore/{version}")
+def psm_restore_prompt_constraints_endpoint(name: str, version: str):
+    return cicd_platform_builder_client.restore_psm_prompt_constraints_version(name, version)
 
 
-@app.get("/psm/prompt-config/{name}/check-references")
-def psm_check_prompt_config_references_endpoint(name: str):
-    return {"broken": integration_runner_client.check_psm_prompt_config_references(name)}
+@app.get("/psm/prompt-constraints/{name}/check-references")
+def psm_check_prompt_constraints_references_endpoint(name: str):
+    return {"broken": cicd_platform_builder_client.check_psm_prompt_constraints_references(name)}
 
 
-@app.post("/psm/prompt-config/{name}/preview")
-def psm_preview_prompt_config_endpoint(name: str, request: SaveConfigRequest | None = None):
-    return integration_runner_client.preview_psm_prompt_config(name, request.model_dump() if request is not None else None)
+@app.post("/psm/prompt-constraints/{name}/preview")
+def psm_preview_prompt_constraints_endpoint(name: str, request: SaveConfigRequest | None = None):
+    return cicd_platform_builder_client.preview_psm_prompt_constraints(name, request.model_dump() if request is not None else None)
 
 
-@app.post("/psm/prompt-config/{name}/learned-constraints")
+@app.post("/psm/prompt-constraints/{name}/learned-constraints")
 def psm_add_learned_constraints_endpoint(name: str, request: LearnedConstraintsRequest):
-    return integration_runner_client.add_psm_learned_constraints(name, request.constraints)
+    return cicd_platform_builder_client.add_psm_learned_constraints(name, request.constraints)
 
 
-@app.delete("/psm/prompt-config/{name}/learned-constraints")
+@app.delete("/psm/prompt-constraints/{name}/learned-constraints")
 def psm_remove_learned_constraint_endpoint(name: str, request: RemoveLearnedConstraintRequest):
-    return integration_runner_client.remove_psm_learned_constraint(name, request.constraint)
+    return cicd_platform_builder_client.remove_psm_learned_constraint(name, request.constraint)
 
 
-@app.put("/psm/prompt-config/{name}/learned-constraints/reorder")
+@app.put("/psm/prompt-constraints/{name}/learned-constraints/reorder")
 def psm_reorder_learned_constraints_endpoint(name: str, request: ReorderLearnedConstraintsRequest):
-    return integration_runner_client.reorder_psm_learned_constraints(name, request.constraints)
+    return cicd_platform_builder_client.reorder_psm_learned_constraints(name, request.constraints)
 
 
 @app.get("/psm/available-files")
 def psm_available_files_endpoint():
-    return {"files": integration_runner_client.list_psm_available_files()}
+    return {"files": cicd_platform_builder_client.list_psm_available_files()}
 
 
 @app.get("/psm/resolve-mode")
 def psm_resolve_mode_endpoint(platform_description: str):
-    return integration_runner_client.resolve_psm_mode(platform_description)
+    return cicd_platform_builder_client.resolve_psm_mode(platform_description)
 
 
 @app.post("/psm/attachment-uploads")
 async def psm_upload_attachment_endpoint(file: UploadFile):
     content = await file.read()
-    return {"path": integration_runner_client.upload_psm_attachment_file(file.filename or "upload", content)}
+    return {"path": cicd_platform_builder_client.upload_psm_attachment_file(file.filename or "upload", content)}
 
 
 @app.post("/psm/promote-constraints")
 def psm_promote_constraints_endpoint(request: PromoteConstraintsRequest):
-    return integration_runner_client.promote_psm_constraints(request.constraints)
+    return cicd_platform_builder_client.promote_psm_constraints(request.constraints)
 
 
 # --- atl ---
 
 
-@app.get("/atl/prompt-config/{name}")
-def atl_get_prompt_config_endpoint(name: str):
-    return integration_runner_client.get_atl_prompt_config(name)
+@app.get("/atl/prompt-constraints/{name}")
+def atl_get_prompt_constraints_endpoint(name: str):
+    return cicd_platform_builder_client.get_atl_prompt_constraints(name)
 
 
-@app.put("/atl/prompt-config/{name}")
-def atl_save_prompt_config_endpoint(name: str, request: SaveConfigRequest):
-    return integration_runner_client.save_atl_prompt_config(name, request.model_dump())
+@app.put("/atl/prompt-constraints/{name}")
+def atl_save_prompt_constraints_endpoint(name: str, request: SaveConfigRequest):
+    return cicd_platform_builder_client.save_atl_prompt_constraints(name, request.model_dump())
 
 
-@app.get("/atl/prompt-config/{name}/history")
-def atl_prompt_config_history_endpoint(name: str):
-    return {"versions": integration_runner_client.get_atl_prompt_config_history(name)}
+@app.get("/atl/prompt-constraints/{name}/history")
+def atl_prompt_constraints_history_endpoint(name: str):
+    return {"versions": cicd_platform_builder_client.get_atl_prompt_constraints_history(name)}
 
 
-@app.get("/atl/prompt-config/{name}/diff")
-def atl_prompt_config_diff_endpoint(name: str, a: str, b: str):
-    return integration_runner_client.diff_atl_prompt_config_versions(name, a, b)
+@app.get("/atl/prompt-constraints/{name}/diff")
+def atl_prompt_constraints_diff_endpoint(name: str, a: str, b: str):
+    return cicd_platform_builder_client.diff_atl_prompt_constraints_versions(name, a, b)
 
 
-@app.post("/atl/prompt-config/{name}/restore/{version}")
-def atl_restore_prompt_config_endpoint(name: str, version: str):
-    return integration_runner_client.restore_atl_prompt_config_version(name, version)
+@app.post("/atl/prompt-constraints/{name}/restore/{version}")
+def atl_restore_prompt_constraints_endpoint(name: str, version: str):
+    return cicd_platform_builder_client.restore_atl_prompt_constraints_version(name, version)
 
 
-@app.get("/atl/prompt-config/{name}/check-references")
-def atl_check_prompt_config_references_endpoint(name: str):
-    return {"broken": integration_runner_client.check_atl_prompt_config_references(name)}
+@app.get("/atl/prompt-constraints/{name}/check-references")
+def atl_check_prompt_constraints_references_endpoint(name: str):
+    return {"broken": cicd_platform_builder_client.check_atl_prompt_constraints_references(name)}
 
 
-@app.post("/atl/prompt-config/{name}/preview")
-def atl_preview_prompt_config_endpoint(name: str, request: SaveConfigRequest | None = None):
-    return integration_runner_client.preview_atl_prompt_config(name, request.model_dump() if request is not None else None)
+@app.post("/atl/prompt-constraints/{name}/preview")
+def atl_preview_prompt_constraints_endpoint(name: str, request: SaveConfigRequest | None = None):
+    return cicd_platform_builder_client.preview_atl_prompt_constraints(name, request.model_dump() if request is not None else None)
 
 
-@app.post("/atl/prompt-config/{name}/learned-constraints")
+@app.post("/atl/prompt-constraints/{name}/learned-constraints")
 def atl_add_learned_constraints_endpoint(name: str, request: LearnedConstraintsRequest):
-    return integration_runner_client.add_atl_learned_constraints(name, request.constraints)
+    return cicd_platform_builder_client.add_atl_learned_constraints(name, request.constraints)
 
 
-@app.delete("/atl/prompt-config/{name}/learned-constraints")
+@app.delete("/atl/prompt-constraints/{name}/learned-constraints")
 def atl_remove_learned_constraint_endpoint(name: str, request: RemoveLearnedConstraintRequest):
-    return integration_runner_client.remove_atl_learned_constraint(name, request.constraint)
+    return cicd_platform_builder_client.remove_atl_learned_constraint(name, request.constraint)
 
 
-@app.put("/atl/prompt-config/{name}/learned-constraints/reorder")
+@app.put("/atl/prompt-constraints/{name}/learned-constraints/reorder")
 def atl_reorder_learned_constraints_endpoint(name: str, request: ReorderLearnedConstraintsRequest):
-    return integration_runner_client.reorder_atl_learned_constraints(name, request.constraints)
+    return cicd_platform_builder_client.reorder_atl_learned_constraints(name, request.constraints)
 
 
 @app.get("/atl/available-files")
 def atl_available_files_endpoint():
-    return {"files": integration_runner_client.list_atl_available_files()}
+    return {"files": cicd_platform_builder_client.list_atl_available_files()}
 
 
 @app.post("/atl/attachment-uploads")
 async def atl_upload_attachment_endpoint(file: UploadFile):
     content = await file.read()
-    return {"path": integration_runner_client.upload_atl_attachment_file(file.filename or "upload", content)}
+    return {"path": cicd_platform_builder_client.upload_atl_attachment_file(file.filename or "upload", content)}
 
 
 @app.post("/atl/promote-constraints")
 def atl_promote_constraints_endpoint(request: PromoteConstraintsRequest):
-    return integration_runner_client.promote_atl_constraints(request.constraints)
+    return cicd_platform_builder_client.promote_atl_constraints(request.constraints)
 
 
 # --- acceleo ---
 
 
-@app.get("/acceleo/prompt-config/{name}")
-def acceleo_get_prompt_config_endpoint(name: str):
-    return integration_runner_client.get_acceleo_prompt_config(name)
+@app.get("/acceleo/prompt-constraints/{name}")
+def acceleo_get_prompt_constraints_endpoint(name: str):
+    return cicd_platform_builder_client.get_acceleo_prompt_constraints(name)
 
 
-@app.put("/acceleo/prompt-config/{name}")
-def acceleo_save_prompt_config_endpoint(name: str, request: SaveConfigRequest):
-    return integration_runner_client.save_acceleo_prompt_config(name, request.model_dump())
+@app.put("/acceleo/prompt-constraints/{name}")
+def acceleo_save_prompt_constraints_endpoint(name: str, request: SaveConfigRequest):
+    return cicd_platform_builder_client.save_acceleo_prompt_constraints(name, request.model_dump())
 
 
-@app.get("/acceleo/prompt-config/{name}/history")
-def acceleo_prompt_config_history_endpoint(name: str):
-    return {"versions": integration_runner_client.get_acceleo_prompt_config_history(name)}
+@app.get("/acceleo/prompt-constraints/{name}/history")
+def acceleo_prompt_constraints_history_endpoint(name: str):
+    return {"versions": cicd_platform_builder_client.get_acceleo_prompt_constraints_history(name)}
 
 
-@app.get("/acceleo/prompt-config/{name}/diff")
-def acceleo_prompt_config_diff_endpoint(name: str, a: str, b: str):
-    return integration_runner_client.diff_acceleo_prompt_config_versions(name, a, b)
+@app.get("/acceleo/prompt-constraints/{name}/diff")
+def acceleo_prompt_constraints_diff_endpoint(name: str, a: str, b: str):
+    return cicd_platform_builder_client.diff_acceleo_prompt_constraints_versions(name, a, b)
 
 
-@app.post("/acceleo/prompt-config/{name}/restore/{version}")
-def acceleo_restore_prompt_config_endpoint(name: str, version: str):
-    return integration_runner_client.restore_acceleo_prompt_config_version(name, version)
+@app.post("/acceleo/prompt-constraints/{name}/restore/{version}")
+def acceleo_restore_prompt_constraints_endpoint(name: str, version: str):
+    return cicd_platform_builder_client.restore_acceleo_prompt_constraints_version(name, version)
 
 
-@app.get("/acceleo/prompt-config/{name}/check-references")
-def acceleo_check_prompt_config_references_endpoint(name: str):
-    return {"broken": integration_runner_client.check_acceleo_prompt_config_references(name)}
+@app.get("/acceleo/prompt-constraints/{name}/check-references")
+def acceleo_check_prompt_constraints_references_endpoint(name: str):
+    return {"broken": cicd_platform_builder_client.check_acceleo_prompt_constraints_references(name)}
 
 
-@app.post("/acceleo/prompt-config/{name}/preview")
-def acceleo_preview_prompt_config_endpoint(name: str, request: SaveConfigRequest | None = None):
-    return integration_runner_client.preview_acceleo_prompt_config(name, request.model_dump() if request is not None else None)
+@app.post("/acceleo/prompt-constraints/{name}/preview")
+def acceleo_preview_prompt_constraints_endpoint(name: str, request: SaveConfigRequest | None = None):
+    return cicd_platform_builder_client.preview_acceleo_prompt_constraints(name, request.model_dump() if request is not None else None)
 
 
-@app.post("/acceleo/prompt-config/{name}/learned-constraints")
+@app.post("/acceleo/prompt-constraints/{name}/learned-constraints")
 def acceleo_add_learned_constraints_endpoint(name: str, request: LearnedConstraintsRequest):
-    return integration_runner_client.add_acceleo_learned_constraints(name, request.constraints)
+    return cicd_platform_builder_client.add_acceleo_learned_constraints(name, request.constraints)
 
 
-@app.delete("/acceleo/prompt-config/{name}/learned-constraints")
+@app.delete("/acceleo/prompt-constraints/{name}/learned-constraints")
 def acceleo_remove_learned_constraint_endpoint(name: str, request: RemoveLearnedConstraintRequest):
-    return integration_runner_client.remove_acceleo_learned_constraint(name, request.constraint)
+    return cicd_platform_builder_client.remove_acceleo_learned_constraint(name, request.constraint)
 
 
-@app.put("/acceleo/prompt-config/{name}/learned-constraints/reorder")
+@app.put("/acceleo/prompt-constraints/{name}/learned-constraints/reorder")
 def acceleo_reorder_learned_constraints_endpoint(name: str, request: ReorderLearnedConstraintsRequest):
-    return integration_runner_client.reorder_acceleo_learned_constraints(name, request.constraints)
+    return cicd_platform_builder_client.reorder_acceleo_learned_constraints(name, request.constraints)
 
 
 @app.get("/acceleo/available-files")
 def acceleo_available_files_endpoint():
-    return {"files": integration_runner_client.list_acceleo_available_files()}
+    return {"files": cicd_platform_builder_client.list_acceleo_available_files()}
 
 
 @app.post("/acceleo/attachment-uploads")
 async def acceleo_upload_attachment_endpoint(file: UploadFile):
     content = await file.read()
-    return {"path": integration_runner_client.upload_acceleo_attachment_file(file.filename or "upload", content)}
+    return {"path": cicd_platform_builder_client.upload_acceleo_attachment_file(file.filename or "upload", content)}
 
 
 @app.post("/acceleo/promote-constraints")
 def acceleo_promote_constraints_endpoint(request: PromoteConstraintsRequest):
-    return integration_runner_client.promote_acceleo_constraints(request.constraints)
+    return cicd_platform_builder_client.promote_acceleo_constraints(request.constraints)

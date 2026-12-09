@@ -1,6 +1,6 @@
 """main.py's own real app-assembly concerns: the registered PathSegmentError
-exception handler, which routes/prompt_config.py's own tests (calling each
-endpoint as a plain function, see tests/routes/test_prompt_config.py's own
+exception handler, which routes/prompt_constraints.py's own tests (calling each
+endpoint as a plain function, see tests/routes/test_prompt_constraints.py's own
 docstring) can never exercise, since that convention bypasses FastAPI's
 real exception-handling middleware entirely. A real TestClient is the only
 way to verify this actually reaches an HTTP client as a 400, not a
@@ -27,6 +27,6 @@ def test_a_path_traversal_version_in_the_url_returns_400_not_500():
     # traversal payload there never reaches validate_path_segment at all -
     # `version` is the real remaining path where a user-suppliable segment
     # flows straight into a filesystem path.
-    response = client.post("/prompt-config/generation/restore/%2e%2e")
+    response = client.post("/prompt-constraints/generation/restore/%2e%2e")
 
     assert response.status_code == 400

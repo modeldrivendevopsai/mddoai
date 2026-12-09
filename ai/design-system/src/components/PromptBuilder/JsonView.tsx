@@ -1,10 +1,10 @@
 import { useState } from "react"
 import { Button } from "../Button"
 import { CodeBlock } from "../../CodeBlock"
-import type { PromptConfig } from "./types"
+import type { PromptConstraints } from "./types"
 
 interface JsonViewProps {
-  config: PromptConfig
+  config: PromptConstraints
 }
 
 // Raw-JSON toggle over the current draft (not a saved version) - useful to

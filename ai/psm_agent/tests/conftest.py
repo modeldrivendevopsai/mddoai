@@ -29,8 +29,8 @@ def journal(tmp_path):
 
 
 @pytest.fixture
-def isolated_prompt_config_dir(journal):
-    """The folder the journal keeps this agent's prompt configs in, emptied: the shipped
+def isolated_prompt_constraints_dir(journal):
+    """The folder the journal keeps this agent's prompt constraints in, emptied: the shipped
     starting configs are gone, so a test builds the configs it needs on disk itself."""
     folder = journal[0] / prompt_settings.AGENT
     shutil.rmtree(folder)

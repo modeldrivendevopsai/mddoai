@@ -311,7 +311,7 @@ const EVENT_STATUS: Record<OrchestratorEventType, EventStatus> = {
   // same "info" treatment, distinct from the
   // stage-lifecycle colors above.
   // A one-off, per-run rule (resets the next time this run resets, never
-  // touches the saved prompt config on its own), a "rule" like the stage
+  // touches the saved prompt constraints on its own), a "rule" like the stage
   // panels' own "Add a rule" label.
   constraint_added: { bg: "var(--warning-100)", fg: "var(--warning-700)", dot: "var(--warning-500)", label: "Rule added" },
   documentation_extended: { bg: "var(--success-100)", fg: "var(--success-500)", dot: "var(--success-500)", label: "Page added to docs" },

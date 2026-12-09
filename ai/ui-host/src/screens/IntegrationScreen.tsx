@@ -37,15 +37,15 @@ function promptBuilderPropsFor(stage: StageId): PromptBuilderProps {
 
   const base: PromptBuilderProps = {
     ...attemptsBrowserProps,
-    onLoadPromptConfig: (name) => orchestratorService.getPromptConfig(stage, name),
-    onSavePromptConfig: (name, config, options) => orchestratorService.savePromptConfig(stage, name, config, options),
-    onPreviewPromptConfig: (name, config) => orchestratorService.previewPromptConfig(stage, name, config),
+    onLoadPromptConstraints: (name) => orchestratorService.getPromptConstraints(stage, name),
+    onSavePromptConstraints: (name, config, options) => orchestratorService.savePromptConstraints(stage, name, config, options),
+    onPreviewPromptConstraints: (name, config) => orchestratorService.previewPromptConstraints(stage, name, config),
     onListAvailableFiles: () => orchestratorService.listAvailableFiles(stage),
     onUploadAttachmentFile: (file) => orchestratorService.uploadAttachmentFile(stage, file),
-    onLoadPromptHistory: (name) => orchestratorService.getPromptConfigHistory(stage, name),
+    onLoadPromptHistory: (name) => orchestratorService.getPromptConstraintsHistory(stage, name),
     onDiffPromptVersions: (name, versionA, versionB) =>
-      orchestratorService.diffPromptConfigVersions(stage, name, versionA, versionB),
-    onRestorePromptVersion: (name, version) => orchestratorService.restorePromptConfigVersion(stage, name, version),
+      orchestratorService.diffPromptConstraintsVersions(stage, name, versionA, versionB),
+    onRestorePromptVersion: (name, version) => orchestratorService.restorePromptConstraintsVersion(stage, name, version),
     onCheckPromptReferences: (name) => orchestratorService.checkPromptReferences(stage, name),
     onAddLearnedConstraints: (name, constraints) => orchestratorService.addLearnedConstraints(stage, name, constraints),
     onRemoveLearnedConstraint: (name, constraint) =>

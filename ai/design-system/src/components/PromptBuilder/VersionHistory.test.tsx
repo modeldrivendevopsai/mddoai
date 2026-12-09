@@ -10,11 +10,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { VersionHistory } from "./VersionHistory"
-import type { PromptConfig, PromptDiff } from "./types"
+import type { PromptConstraints, PromptDiff } from "./types"
 
 afterEach(cleanup)
 
-const noopRestore = () => Promise.resolve({ attachments: [] } as PromptConfig)
+const noopRestore = () => Promise.resolve({ attachments: [] } as PromptConstraints)
 const noopRestored = () => undefined
 
 async function open() {
@@ -224,7 +224,7 @@ describe("VersionHistory", () => {
   })
 
   it("asks for confirmation before restoring, and does nothing if declined", async () => {
-    const onRestoreVersion = vi.fn().mockResolvedValue({ attachments: [] } as PromptConfig)
+    const onRestoreVersion = vi.fn().mockResolvedValue({ attachments: [] } as PromptConstraints)
     const onRestored = vi.fn()
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false)
 

@@ -34,17 +34,17 @@ services:
       # main.py's /providers proxies ai_layer_client.list_providers() too —
       # orchestrator is still the LLM-chat layer. It has no import on
       # clients/retrieval_client.py at all anymore, though: the
-      # add_page_to_docs tool calls integration_runner's own POST
+      # add_page_to_docs tool calls cicd_platform_builder's own POST
       # /docs/extend now (see tools/docs.py), not retrieval directly, so
       # RETRIEVAL_URL isn't needed here.
       - AI_LAYER_URL=http://ai-layer:8000
-      - INTEGRATION_RUNNER_URL=http://integration-runner:8050
+      - CICD_PLATFORM_BUILDER_URL=http://cicd-platform-builder:8050
       # Where each run's chat is kept, and platforms are purged.
       - JOURNAL_URL=http://journal:8120
     depends_on:
       ai-layer:
         condition: service_healthy
-      integration-runner:
+      cicd-platform-builder:
         condition: service_healthy
       journal:
         condition: service_healthy
@@ -53,18 +53,18 @@ services:
 
   # Own container, own real REST API — the pipeline state machine, run
   # history, and stage agents, promoted out of orchestrator's own container
-  # so the two communicate only over HTTP (see integration_runner/main.py
-  # and clients/integration_runner_client.py), not by orchestrator importing
+  # so the two communicate only over HTTP (see cicd_platform_builder/main.py
+  # and clients/cicd_platform_builder_client.py), not by orchestrator importing
   # this package's Python internals directly the way it used to. Build
-  # context ai/ (not ./integration_runner): reaches the sibling clients/
+  # context ai/ (not ./cicd_platform_builder): reaches the sibling clients/
   # package, the HTTP clients for every real capability its stages call out
   # for.
-  integration-runner:
+  cicd-platform-builder:
     build:
       context: .
-      dockerfile: integration_runner/Dockerfile
+      dockerfile: cicd_platform_builder/Dockerfile
     env_file:
-      - path: ./integration_runner/.env
+      - path: ./cicd_platform_builder/.env
         required: false
     environment:
       - AI_LAYER_URL=http://ai-layer:8000
@@ -132,7 +132,7 @@ services:
       - META_MODELS_DIR=/meta_models
       - PIM_AGENT_URL=http://pim-agent:8030
       - VALIDATOR_AGENT_URL=http://validator-agent:8020
-      # Where its prompt configs and the files uploaded as attachments are kept.
+      # Where its prompt constraints and the files uploaded as attachments are kept.
       - JOURNAL_URL=http://journal:8120
     volumes:
       - ../meta_models:/meta_models:ro
@@ -166,7 +166,7 @@ services:
     environment:
       - AI_LAYER_URL=http://ai-layer:8000
       - VALIDATOR_AGENT_URL=http://validator-agent:8020
-      # Where its prompt configs and the files uploaded as attachments are kept.
+      # Where its prompt constraints and the files uploaded as attachments are kept.
       - JOURNAL_URL=http://journal:8120
     depends_on:
       journal:
@@ -193,7 +193,7 @@ services:
     environment:
       - AI_LAYER_URL=http://ai-layer:8000
       - VALIDATOR_AGENT_URL=http://validator-agent:8020
-      # Where its prompt configs and the files uploaded as attachments are kept.
+      # Where its prompt constraints and the files uploaded as attachments are kept.
       - JOURNAL_URL=http://journal:8120
     depends_on:
       journal:
@@ -493,7 +493,7 @@ services:
       - "8100"
 
   # Own container: the one service that reads and writes the run, chat, platform,
-  # prompt config, attachment and pipeline folders. Every other service reaches them through its API (see
+  # prompt constraints, attachment and pipeline folders. Every other service reaches them through its API (see
   # clients/journal_client.py), so a change to where or how they are kept
   # touches this service and nothing else. It knows nothing about what a run, a
   # chat or a platform means beyond how to keep it.
@@ -524,7 +524,7 @@ services:
         target: /data/platforms
         bind:
           create_host_path: false
-      # The prompt configs of the agents that write prompts, a folder each. It must already
+      # The prompt constraints of the agents that write prompts, a folder each. It must already
       # hold the starting configs: Docker would create it empty.
       - type: bind
         source: ${MDDOAI_PROMPTS_DIR:?}

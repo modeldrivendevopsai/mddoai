@@ -1,5 +1,5 @@
 """The mock chain's three artifacts: that each follows the real PIM and that they fit each other.
-Whether they compile and run is checked against the real engines, in integration_runner's tests."""
+Whether they compile and run is checked against the real engines, in cicd_platform_builder's tests."""
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path

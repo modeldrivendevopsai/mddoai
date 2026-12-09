@@ -1,6 +1,6 @@
 """Shared pytest configuration for orchestrator's test suite."""
 import clients.testing_urls  # noqa: F401  (the clients' links, which a service takes from its environment)
-import integration_runner.testing_env  # noqa: F401  (the PIM files, which compose mounts)
+import cicd_platform_builder.testing_env  # noqa: F401  (the PIM files, which compose mounts)
 from unittest.mock import patch
 
 import pytest
@@ -8,12 +8,12 @@ import pytest
 import assistant
 import chat_log
 import tools
-from clients import integration_runner_client
+from clients import cicd_platform_builder_client
 from clients.journal_testing import folders_in, journal_in_process
 
-# The real STAGES/STAGE_DESCRIPTIONS content (integration_runner/pipeline.py,
-# integration_runner/stages/__init__.py), kept here, not fetched from a live
-# integration_runner, since these tests are unit tests of orchestrator's own
+# The real STAGES/STAGE_DESCRIPTIONS content (cicd_platform_builder/pipeline.py,
+# cicd_platform_builder/stages/__init__.py), kept here, not fetched from a live
+# cicd_platform_builder, since these tests are unit tests of orchestrator's own
 # code, not integration tests of the two services together (see
 # test_main.py's own real end-to-end tests for that boundary).
 _FAKE_STAGE_METADATA = {
@@ -79,7 +79,7 @@ def reset_tools_cache():
     """tools.stage_metadata()/get_tools() cache their result for the life of
     the process (see tools/__init__.py's own docstring for why: it's real,
     static data, fetched once). That caching is exactly wrong across tests
-    that mock integration_runner_client.get_stage_metadata() differently,
+    that mock cicd_platform_builder_client.get_stage_metadata() differently,
     without this reset, whichever test runs first would "win" and every
     later test would silently see its stale cached value instead of its own
     mock."""
@@ -94,7 +94,7 @@ def reset_tools_cache():
 def journal(tmp_path):
     """The real journal, in this process, over folders of this test alone. The
     chats this service keeps, and the runs and attempts of the in-process
-    integration_runner that test_main.py's real_integration_runner fixture
+    cicd_platform_builder that test_main.py's real_cicd_platform_builder fixture
     runs for real, go there, so no test reads or writes another's."""
     with journal_in_process(folders_in(tmp_path)):
         yield tmp_path
@@ -106,5 +106,5 @@ def fake_stage_metadata():
     stage list/descriptions to build the system prompt and tool schemas
     from (see tools.stage_metadata()), patched here once, for the whole
     suite, rather than every test file repeating the same mock."""
-    with patch.object(integration_runner_client, "get_stage_metadata", return_value=_FAKE_STAGE_METADATA):
+    with patch.object(cicd_platform_builder_client, "get_stage_metadata", return_value=_FAKE_STAGE_METADATA):
         yield

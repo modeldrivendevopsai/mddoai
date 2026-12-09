@@ -1,7 +1,7 @@
 """Real files a "file" attachment can reference - see available_files.py's
 own docstring for what counts and why. Its own router, separate from
-routes/prompt_config.py, since "what files exist to attach" is a
-different concern from "how a prompt config is stored." Uses
+routes/prompt_constraints.py, since "what files exist to attach" is a
+different concern from "how prompt constraints are stored." Uses
 generation_toolkit.routes.files.build_files_router for the shared, generic
 `GET /available-files` HTTP surface every generation-capable service
 exposes identically.

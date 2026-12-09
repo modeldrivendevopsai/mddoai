@@ -1,7 +1,7 @@
 """retrieval_client.py unit tests: fetch_documentation()/fetch_page() POST
 to retrieval's real endpoints with the right payload shape. Mocks
 httpx.post directly (the actual network boundary), not the function itself
-— every consumer (integration_runner's docs_stage and its own extra
+— every consumer (cicd_platform_builder's docs_stage and its own extra
 docs-extending action) has its own tests that mock these functions instead,
 at their own boundary.
 """

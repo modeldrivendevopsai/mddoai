@@ -1,7 +1,7 @@
 """
 system_prompt.py unit tests: MDDOAI's system prompt. The declared tools
 this prompt refers to live in tools/ (see test_tools.py); add_page_to_docs's
-own real behavior is tested in integration_runner's own test suite,
+own real behavior is tested in cicd_platform_builder's own test suite,
 alongside the real logic backing it.
 """
 import system_prompt

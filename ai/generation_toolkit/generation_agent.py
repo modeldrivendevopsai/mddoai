@@ -122,7 +122,7 @@ def run_with_retry(
     None when `validate_fn` was never given (single-shot mode).
 
     `round_constraints` is a real, per-run concept, deliberately named
-    apart from this same package's own prompt_config.learned_constraints
+    apart from this same package's own prompt_constraints.learned_constraints
     (a permanent, cross-run constraint set a human explicitly promotes into
     a stage's saved config - a completely different, longer-lived thing):
     this is only the fixes this call folded in along the way, not the

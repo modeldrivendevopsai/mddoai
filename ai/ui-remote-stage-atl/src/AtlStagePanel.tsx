@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { ReactNode } from "react"
 import { AttemptsBrowser, Button, CodeBlock, PromptBuilder, StageInfoNote, StatusPill } from "design-system"
-import type { PromptBuilderManifest, PromptConfig } from "design-system"
+import type { PromptBuilderManifest, PromptConstraints } from "design-system"
 import "design-system/integration.css"
 import type { StagePanelProps } from "orchestrator-types"
 
@@ -31,7 +31,7 @@ const GENERATION_MANIFEST: PromptBuilderManifest = {
 // independently, without touching them.
 //
 // Unlike psm, atl has no generation-vs-knowledge-mode duality: atl_agent's
-// real backend (see integration_runner/stages/atl/agent.py) always
+// real backend (see cicd_platform_builder/stages/atl/agent.py) always
 // generates fresh, from this run's own real PIM and target-platform PSM
 // artifacts, and returns just the exact prompt used plus a validation
 // result alongside the plain output string.
@@ -45,9 +45,9 @@ export function AtlStagePanel({
   onBack,
   readOnly = false,
   stageDetail = null,
-  onLoadPromptConfig,
-  onSavePromptConfig,
-  onPreviewPromptConfig,
+  onLoadPromptConstraints,
+  onSavePromptConstraints,
+  onPreviewPromptConstraints,
   onListAvailableFiles,
   onUploadAttachmentFile,
   onLoadPromptHistory,
@@ -79,9 +79,9 @@ export function AtlStagePanel({
   const invalid = validation?.valid === false
   const canPromote = validation?.valid === true && Boolean(onPromoteConstraints)
 
-  const promptBuilder = onLoadPromptConfig &&
-    onSavePromptConfig &&
-    onPreviewPromptConfig &&
+  const promptBuilder = onLoadPromptConstraints &&
+    onSavePromptConstraints &&
+    onPreviewPromptConstraints &&
     onLoadPromptHistory &&
     onDiffPromptVersions &&
     onRestorePromptVersion &&
@@ -93,9 +93,9 @@ export function AtlStagePanel({
         manifest={GENERATION_MANIFEST}
         readOnly={readOnly}
         callbacks={{
-          onLoad: () => onLoadPromptConfig(GENERATION_MANIFEST.name),
-          onSave: (config, options) => onSavePromptConfig(GENERATION_MANIFEST.name, config as PromptConfig, options),
-          onPreview: (config) => onPreviewPromptConfig(GENERATION_MANIFEST.name, config),
+          onLoad: () => onLoadPromptConstraints(GENERATION_MANIFEST.name),
+          onSave: (config, options) => onSavePromptConstraints(GENERATION_MANIFEST.name, config as PromptConstraints, options),
+          onPreview: (config) => onPreviewPromptConstraints(GENERATION_MANIFEST.name, config),
           onListAvailableFiles,
           onUploadFile: onUploadAttachmentFile,
           onLoadHistory: () => onLoadPromptHistory(GENERATION_MANIFEST.name),
