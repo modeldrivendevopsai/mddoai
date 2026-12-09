@@ -16,6 +16,8 @@ export type { TabItem } from './components/Tabs';
 export { StatusPill } from './components/StatusPill';
 export type { StatusPillVariant } from './components/StatusPill';
 export { StageInfoNote } from './components/StageInfoNote';
+export { PipelineChecks } from './components/PipelineChecks';
+export type { PipelineCheck } from './components/PipelineChecks';
 export { AttemptChart, outcomeOfCall } from './components/AttemptChart';
 export type { CallEnd, ChartAttempt, ChartOutcome } from './components/AttemptChart';
 export type { CorrectionItem } from './components/corrections';

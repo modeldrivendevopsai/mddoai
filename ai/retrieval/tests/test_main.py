@@ -165,3 +165,61 @@ def test_fetch_page_rejects_invalid_url():
         response = client.post("/fetch/page", json={"url": "not a url"})
     assert response.status_code == 422
     mock_fetch.assert_not_called()
+
+
+# --- /schemas/find and /schemas/fetch -------------------------------------------
+
+def test_schemas_find_returns_the_candidates():
+    found = [{"name": "gitlab-ci", "description": "", "url": "https://gitlab.com/ci.json", "source": "external"}]
+    with patch.object(main, "find_schemas", AsyncMock(return_value=found)) as find:
+        response = client.post("/schemas/find", json={"platform_name": "GitLab CI", "documentation_url": "https://docs.gitlab.com/ci/yaml/"})
+    assert response.status_code == 200
+    assert response.json() == {"candidates": found}
+    find.assert_called_once_with("GitLab CI", "https://docs.gitlab.com/ci/yaml/")
+
+
+def test_schemas_find_works_without_a_documentation_url():
+    with patch.object(main, "find_schemas", AsyncMock(return_value=[])) as find:
+        assert client.post("/schemas/find", json={"platform_name": "TeamCity"}).json() == {"candidates": []}
+    find.assert_called_once_with("TeamCity", None)
+
+
+def test_schemas_find_passes_on_a_documentation_url_that_is_not_a_url():
+    with patch.object(main, "find_schemas", AsyncMock(return_value=[])) as find:
+        assert client.post("/schemas/find", json={"platform_name": "GitLab CI", "documentation_url": "docs.gitlab.com"}).status_code == 200
+    find.assert_called_once_with("GitLab CI", "docs.gitlab.com")
+
+
+def test_schemas_find_reports_an_unreadable_catalog_as_502():
+    with patch.object(main, "find_schemas", AsyncMock(side_effect=main.SchemaDownloadError("catalog answered 503."))):
+        response = client.post("/schemas/find", json={"platform_name": "GitLab CI"})
+    assert response.status_code == 502
+    assert "catalog answered 503" in response.json()["detail"]
+
+
+def test_schemas_find_rejects_an_empty_name():
+    assert client.post("/schemas/find", json={"platform_name": ""}).status_code == 422
+
+
+def test_schemas_fetch_returns_the_schema():
+    schema = {"url": "https://schemas.example/a.json", "content": '{"type":"object"}'}
+    with patch.object(main, "fetch_schema", AsyncMock(return_value=schema)) as fetch:
+        response = client.post("/schemas/fetch", json={"url": "https://schemas.example/a.json"})
+    assert response.status_code == 200
+    assert response.json() == schema
+    fetch.assert_called_once_with("https://schemas.example/a.json")
+
+
+def test_schemas_fetch_reports_why_a_url_gives_no_schema_as_422():
+    for error in (ValueError("https://schemas.example/a.json is not JSON."), main.SchemaDownloadError("https://schemas.example/a.json answered 404.")):
+        with patch.object(main, "fetch_schema", AsyncMock(side_effect=error)):
+            response = client.post("/schemas/fetch", json={"url": "https://schemas.example/a.json"})
+        assert response.status_code == 422
+        assert response.json()["detail"] == str(error)
+
+
+def test_schemas_fetch_hides_an_unexpected_failure():
+    with patch.object(main, "fetch_schema", AsyncMock(side_effect=RuntimeError("secret detail"))):
+        response = client.post("/schemas/fetch", json={"url": "https://schemas.example/a.json"})
+    assert response.status_code == 500
+    assert "secret" not in response.text

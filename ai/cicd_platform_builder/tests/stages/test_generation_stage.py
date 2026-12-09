@@ -28,14 +28,17 @@ Tests verify:
   6. A real execution failure persists a real failure record before
      re-raising, rather than leaving no trace of what actually happened.
 """
+import hashlib
 import json
 
+import httpx
 import pytest
 
-from clients import execution_agent_client
+from clients import execution_agent_client, retrieval_client, validator_agent_client
 from clients.agent_service_errors import AgentServiceError
 from cicd_platform_builder.stages.generation import agent as generation_agent
 from cicd_platform_builder.stages.generation.agent import gen_stage
+from helpers import PASSING_PIPELINE_CHECKS
 
 _ATL_SOURCE = (
     "-- @nsURI PIM=pimMM=http://www.mddoai.com/mddoai/metamodel/pim\n"
@@ -43,6 +46,19 @@ _ATL_SOURCE = (
     "module pim2gitlabmodel;\n"
     "create OUT : GitLabMM from IN : PIM;\n"
 )
+
+
+@pytest.fixture(autouse=True)
+def _pipeline_checks(monkeypatch):
+    """validator-agent's answer for every generated file, recorded by name."""
+    seen = []
+
+    def validate(content, filename, platform_schema=None):
+        seen.append((filename, platform_schema))
+        return PASSING_PIPELINE_CHECKS
+
+    monkeypatch.setattr(validator_agent_client, "validate_pipeline", validate)
+    return seen
 
 
 @pytest.fixture(autouse=True)
@@ -263,3 +279,103 @@ def test_gen_stage_persists_a_real_acceleo_failure_labeled_by_phase_and_keeps_th
     result = json.loads((attempt_dir / "result.json").read_text(encoding="utf-8"))
     assert result["valid"] is False
     assert "Acceleo execution failed" in result["issues"][0]["message"]
+
+
+# --- The check of what was generated -------------------------------------------
+
+_FAILING = {"valid": False, "checks": [
+    {"id": "yaml", "title": "The file is valid YAML", "status": "pass", "details": []},
+    {"id": "schema", "title": "The file follows the platform's schema", "status": "fail",
+     "details": ["$: 'steps' is a required property"]},
+]}
+
+
+def _generate(monkeypatch, context: dict, files=None):
+    monkeypatch.setattr(execution_agent_client, "execute_atl_from_pim", lambda *a, **k: "<gitlabMM:Pipeline/>")
+    monkeypatch.setattr(execution_agent_client, "execute_acceleo", lambda *a, **k: files or {".gitlab-ci.yml": "stages: []\n"})
+    return gen_stage({"atl_output": _ATL_SOURCE, "acceleo_output": "[module x]", "psm_output": "<ecore/>", **context})
+
+
+def test_gen_stage_checks_every_generated_file_without_a_schema_by_default(monkeypatch, _pipeline_checks):
+    _, extra = _generate(monkeypatch, {}, files={"a.yml": "a: 1\n", "b.yml": "b: 2\n"})
+
+    assert _pipeline_checks == [("a.yml", None), ("b.yml", None)]
+    assert extra["validation"] == {
+        "valid": True, "schema_url": None, "schema_sha256": None, "schema_problem": None,
+        "files": {"a.yml": PASSING_PIPELINE_CHECKS, "b.yml": PASSING_PIPELINE_CHECKS},
+    }
+
+
+def test_gen_stage_checks_against_the_runs_schema_even_when_docs_left_it_out(monkeypatch, _pipeline_checks):
+    fetched = []
+    monkeypatch.setattr(retrieval_client, "fetch_schema", lambda url: fetched.append(url) or {"url": url, "content": '{"type":"object"}'})
+
+    _, extra = _generate(monkeypatch, {"schema_url": "https://schemas.example/ci.json", "schema_in_docs": False})
+
+    assert fetched == ["https://schemas.example/ci.json"]
+    assert _pipeline_checks == [(".gitlab-ci.yml", '{"type":"object"}')]
+    assert extra["validation"]["schema_url"] == "https://schemas.example/ci.json"
+    assert extra["validation"]["schema_sha256"] == hashlib.sha256(b'{"type":"object"}').hexdigest()
+
+
+def test_gen_stage_keeps_its_files_when_the_validator_cannot_check_them(monkeypatch, tmp_path):
+    def down(*args):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(validator_agent_client, "validate_pipeline", down)
+
+    output, extra = _generate(monkeypatch, {"run_id": "run-1"})
+
+    assert output == "stages: []\n"
+    assert extra["validation"]["valid"] is False
+    assert extra["validation"]["files"][".gitlab-ci.yml"]["checks"] == [{
+        "id": "checked", "title": "The file could be checked", "status": "fail",
+        "details": ["validator-agent did not answer (ConnectError)."],
+    }]
+    result = json.loads((tmp_path / "runs" / "run-1" / "generation" / "attempt_1" / "result.json").read_text(encoding="utf-8"))
+    assert result["issues"][0]["message"].startswith(".gitlab-ci.yml: The file could be checked:")
+
+
+def test_gen_stage_records_a_failed_check_and_still_completes(monkeypatch, tmp_path):
+    monkeypatch.setattr(retrieval_client, "fetch_schema", lambda url: {"url": url, "content": '{"type":"object"}'})
+    monkeypatch.setattr(validator_agent_client, "validate_pipeline", lambda *a: _FAILING)
+
+    output, extra = _generate(monkeypatch, {"schema_url": "https://schemas.example/ci.json", "run_id": "run-1"})
+
+    assert output == "stages: []\n"
+    assert extra["validation"]["valid"] is False
+    result = json.loads((tmp_path / "runs" / "run-1" / "generation" / "attempt_1" / "result.json").read_text(encoding="utf-8"))
+    assert result["valid"] is False
+    assert result["issues"] == [{
+        "severity": "ERROR",
+        "message": ".gitlab-ci.yml: The file follows the platform's schema: $: 'steps' is a required property",
+    }]
+    assert result["validation"]["files"] == {".gitlab-ci.yml": _FAILING}
+    manifest = json.loads((tmp_path / "runs" / "run-1" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest[-1]["valid"] is False
+
+
+def test_gen_stage_says_why_a_schema_could_not_be_used(monkeypatch, _pipeline_checks, tmp_path):
+    def refuse(url):
+        raise AgentServiceError(422, f"{url} answered 404.")
+
+    monkeypatch.setattr(retrieval_client, "fetch_schema", refuse)
+
+    _, extra = _generate(monkeypatch, {"schema_url": "https://schemas.example/gone.json", "run_id": "run-1"})
+
+    assert _pipeline_checks == [(".gitlab-ci.yml", None)]
+    assert extra["validation"]["valid"] is True
+    assert extra["validation"]["schema_problem"] == "The schema could not be used: https://schemas.example/gone.json answered 404."
+    result = json.loads((tmp_path / "runs" / "run-1" / "generation" / "attempt_1" / "result.json").read_text(encoding="utf-8"))
+    assert result["issues"] == [{"severity": "WARNING", "message": extra["validation"]["schema_problem"]}]
+
+
+def test_gen_stage_says_when_retrieval_did_not_answer(monkeypatch, _pipeline_checks):
+    def down(url):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(retrieval_client, "fetch_schema", down)
+
+    _, extra = _generate(monkeypatch, {"schema_url": "https://schemas.example/ci.json"})
+
+    assert "did not answer" in extra["validation"]["schema_problem"]

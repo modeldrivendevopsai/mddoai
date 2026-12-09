@@ -163,6 +163,9 @@ _MAX_FILENAME_CHARS = 255
 class PipelineValidateRequest(BaseModel):
     content: str = Field(..., min_length=1, description="The generated pipeline file's text.")
     filename: str = Field(..., min_length=1, max_length=_MAX_FILENAME_CHARS, description="The pipeline file's name; its ending says whether it is YAML.")
+    platform_schema: str | None = Field(
+        None, min_length=1, description="The platform's JSON Schema, as JSON text. Without one the schema check is skipped."
+    )
 
 
 @app.get("/health")
@@ -267,7 +270,14 @@ def validate_pipeline_endpoint(request: PipelineValidateRequest) -> PipelineVali
     if content_bytes > MAX_PIPELINE_BYTES:
         raise HTTPException(status_code=413, detail=f"content exceeds {MAX_PIPELINE_BYTES} bytes")
 
-    logger.info("POST /validate/pipeline filename=%s bytes=%d", request.filename, content_bytes)
-    result = check_pipeline(request.content, request.filename)
+    # A schema is far larger than a pipeline (one CI schema is about 1.6 MB), so
+    # it gets the routes' general limit, which retrieval's own limit on a schema
+    # download stays below.
+    schema_bytes = len(request.platform_schema.encode("utf-8")) if request.platform_schema else 0
+    if schema_bytes > MAX_CONTENT_BYTES:
+        raise HTTPException(status_code=413, detail=f"platform_schema exceeds {MAX_CONTENT_BYTES} bytes")
+
+    logger.info("POST /validate/pipeline filename=%s bytes=%d schema_bytes=%d", request.filename, content_bytes, schema_bytes)
+    result = check_pipeline(request.content, request.filename, request.platform_schema)
     logger.info("POST /validate/pipeline done filename=%s valid=%s", request.filename, result["valid"])
     return result

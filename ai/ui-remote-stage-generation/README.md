@@ -10,7 +10,7 @@ folder-boundaries section for the `ui-` naming convention.
 
 ## What this exposes
 
-`GenerationStagePanel` — the generation stage's own output review.
+`GenerationStagePanel` — the generation stage's own output review. `GenerationChecks.tsx` shows each generated file's checklist from `call_completed`'s `validation` data, with design-system's `PipelineChecks`, the same list the Generate screen shows.
 
 ## Type sharing
 
@@ -22,7 +22,7 @@ per package — `@module-federation/vite`'s own automatic type-generation plugin
 environment (see `vite.config.ts`'s own `dts: false` comment), and hand-syncing had already caused
 real drift, see `ai/orchestrator-types/README.md`.
 
-Contract used here: `StageId`, `STAGES`, `OrchestratorEvent`, `OrchestratorEventType`.
+Contract used here: `StageId`, `STAGES`, `OrchestratorEvent`, `OrchestratorEventType`, `GenerationValidation`.
 
 ## Design system
 

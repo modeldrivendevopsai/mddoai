@@ -38,5 +38,7 @@ export function originalDocsInput(
   if (typeof data.max_depth === "number") docsOptions.max_depth = data.max_depth
   if (typeof data.force_refresh === "boolean") docsOptions.force_refresh = data.force_refresh
   if (typeof data.mock === "boolean") docsOptions.mock = data.mock
+  if (typeof data.schema_url === "string") docsOptions.schema_url = data.schema_url
+  if (typeof data.schema_in_docs === "boolean") docsOptions.schema_in_docs = data.schema_in_docs
   return { platformDescription: data.platform_description, seedUrl: data.seed_url, docsOptions }
 }

@@ -2,11 +2,17 @@
 exposes stages/docs/actions.py's real extend_with_page() over HTTP —
 called directly against runs.current(), not through an IntegrationRun
 method (see stages/docs/actions.py's own docstring for why this action
-lives with its stage instead).
+lives with its stage instead). Also the lookup of a platform's JSON Schema, an
+input of the docs stage chosen before a run starts, so it touches no run.
 """
+import logging
+
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from clients import retrieval_client
+from clients.agent_service_errors import AgentServiceError
 from cicd_platform_builder import runs
 from cicd_platform_builder.pipeline import BusyError
 from cicd_platform_builder.stages.docs import actions
@@ -14,6 +20,8 @@ from cicd_platform_builder.stages.docs import actions
 router = APIRouter(prefix="/docs")
 
 _BUSY_DETAIL = "A stage is still running, try again shortly."
+
+logger = logging.getLogger(__name__)
 
 
 class ExtendRequest(BaseModel):
@@ -52,3 +60,24 @@ def extend_endpoint(request: ExtendRequest):
         raise HTTPException(status_code=400, detail=str(e))
     finally:
         run.release_busy()
+
+
+class SchemaFindRequest(BaseModel):
+    platform_name: str
+    documentation_url: str | None = None
+
+
+@router.post("/schemas/find")
+def find_schemas_endpoint(request: SchemaFindRequest):
+    """The JSON Schemas SchemaStore's catalog lists for a platform, best first,
+    from retrieval: the find_schema tool's and the start form's HTTP target. 400
+    with retrieval's reason for a request it refuses, such as a documentation URL
+    that is not one; 502 when the catalog cannot be searched."""
+    try:
+        candidates = retrieval_client.find_schemas(request.platform_name, request.documentation_url)
+    except AgentServiceError as e:
+        raise HTTPException(status_code=400, detail=e.detail)
+    except httpx.HTTPError as e:
+        logger.error("schema lookup failed: %s", e)
+        raise HTTPException(status_code=502, detail="The schema catalog could not be searched, try again shortly.")
+    return {"candidates": candidates}

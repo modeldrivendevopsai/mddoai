@@ -28,6 +28,12 @@ first (so it's on record), then re-raised, reported as a call_failed event
 by pipeline.py's own run_stage(), the same honest way stages/docs/agent.py's
 own real failures already do.
 
+Then checks what it generated (see checks.py in this folder): every file
+through validator-agent's pipeline checklist, against the run's platform schema
+when it has one. A failed check is recorded, with the attempt marked invalid,
+and the stage still completes, so a person reviews the output and the failures
+together.
+
 Returns (output, extra) on success, matching psm/atl/acceleo's own
 documented exception to the plain-string stage-agent contract (see
 pipeline.py's run_stage() docstring): extra carries "psm_instance" (the
@@ -36,7 +42,8 @@ real {path: content} map AcceleoExecutor produced, before it was joined
 into output) - the chat-ui's own "what generation actually produced" needs
 both, not just the joined text. It also carries "attempt", the name of the
 attempt the call was recorded as, which a failure carries on its own extra
-too, so the run's events say which attempt each call was.
+too, so the run's events say which attempt each call was, and "validation",
+the check's result, which the run's evolution reads as valid or invalid.
 """
 from pathlib import Path
 
@@ -44,6 +51,7 @@ from clients import execution_agent_client
 from clients.required_env import required_env
 from cicd_platform_builder.atl_source import output_model_name as _output_model_name
 from cicd_platform_builder.stages._validation import Attempt, attach_attempt, persist_attempt, reserved_attempt
+from cicd_platform_builder.stages.generation.checks import check_generated_files, failed_checks
 
 # A real, rich PIM model instance (11 jobs, exercising all of MDDOAI's own
 # PIM concepts), this stage's own real input to the real ATL execution it
@@ -156,6 +164,8 @@ def gen_stage(context: dict) -> str:
             # silently concatenated.
             output = "\n\n".join(f"# {name}\n{content}" for name, content in generated_files.items())
 
+        validation = check_generated_files(generated_files, context.get("schema_url"))
+
         # The intermediate PSM instance and every generated file are kept
         # beside the primary artifact, so a human debugging a run sees the real
         # model ATL produced and each file by its own name, not just the joined
@@ -167,7 +177,7 @@ def gen_stage(context: dict) -> str:
             "generation",
             _FILENAME,
             output,
-            {"valid": True, "issues": []},
+            {"valid": validation["valid"], "issues": failed_checks(validation), "validation": validation},
             attempt=attempt,
             extra_files={
                 _PSM_INSTANCE_FILENAME: psm_instance,
@@ -180,4 +190,9 @@ def gen_stage(context: dict) -> str:
         # the chat-ui's own "what generation actually produced" needs the
         # real intermediate model and each real file's own name, not just
         # the joined text every other stage's plain-string contract covers.
-        return output, {"psm_instance": psm_instance, "generated_files": generated_files, "attempt": attempt.name if attempt else None}
+        return output, {
+            "psm_instance": psm_instance,
+            "generated_files": generated_files,
+            "attempt": attempt.name if attempt else None,
+            "validation": validation,
+        }

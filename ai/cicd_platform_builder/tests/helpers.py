@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from clients import execution_agent_client
+from clients import execution_agent_client, validator_agent_client
 from cicd_platform_builder import pipeline
 from cicd_platform_builder.stages.generation import agent as generation_agent
 
@@ -40,6 +40,12 @@ def _fast_forward_to_generation(o: "pipeline.IntegrationRun") -> None:
 _MINIMAL_ATL_WITH_OUTPUT_MODEL_NAME = "create OUT : GitLabMM from IN : PIM;\n"
 
 
+# validator-agent's answer for a generated file that passes, with no schema given.
+PASSING_PIPELINE_CHECKS = {"valid": True, "checks": [
+    {"id": "yaml", "title": "The file is valid YAML", "status": "pass", "details": []},
+]}
+
+
 @contextmanager
 def _mocked_generation_execution(
     execute_atl_kwargs: dict | None = None, execute_acceleo_kwargs: dict | None = None
@@ -56,7 +62,8 @@ def _mocked_generation_execution(
     execute_acceleo_kwargs (return_value=/side_effect=) to override either
     - matching unittest.mock.patch's own kwarg shape directly, so a caller
     that needs side_effect=RuntimeError(...) or a custom blocking function
-    doesn't need a second, bespoke helper."""
+    doesn't need a second, bespoke helper. validator-agent's pipeline check,
+    the stage's other boundary, answers that every generated file passes."""
     execute_atl_kwargs = execute_atl_kwargs or {"return_value": "<gitlabMM:Pipeline/>"}
     execute_acceleo_kwargs = execute_acceleo_kwargs or {"return_value": {".gitlab-ci.yml": "stages: []\n"}}
     with tempfile.TemporaryDirectory() as tmp:
@@ -66,6 +73,7 @@ def _mocked_generation_execution(
             patch.object(generation_agent, "PIM_SAMPLE_INSTANCE_PATH", fixture_path),
             patch.object(execution_agent_client, "execute_atl_from_pim", **execute_atl_kwargs) as mock_execute_atl,
             patch.object(execution_agent_client, "execute_acceleo", **execute_acceleo_kwargs) as mock_execute_acceleo,
+            patch.object(validator_agent_client, "validate_pipeline", return_value=PASSING_PIPELINE_CHECKS),
         ):
             yield mock_execute_atl, mock_execute_acceleo
 

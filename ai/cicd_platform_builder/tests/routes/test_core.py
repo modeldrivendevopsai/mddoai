@@ -59,6 +59,16 @@ def test_start_endpoint_maps_a_racing_busyerror_to_409():
     assert exc_info.value.status_code == 409
 
 
+def test_start_endpoint_passes_the_schema_choice_to_the_run():
+    runs._default = pipeline.IntegrationRun()
+    with patch.object(runs, "start_pipeline", return_value={"status": "started"}) as start:
+        start_endpoint(StartRequest(
+            platform_description="Woodpecker CI", seed_url="https://woodpecker-ci.org/docs",
+            schema_url="https://schemas.example/woodpecker.json", schema_in_docs=False,
+        ))
+    assert start.call_args.args[3] == {"schema_url": "https://schemas.example/woodpecker.json", "schema_in_docs": False}
+
+
 def test_review_endpoint_maps_a_racing_busyerror_to_409():
     run = pipeline.IntegrationRun()
     runs._default = run

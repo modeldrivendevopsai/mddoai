@@ -139,3 +139,65 @@ export function TextAreaField({
     </label>
   )
 }
+
+export function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: string
+  options: { value: string; label: string; title?: string }[]
+  onChange: (value: string) => void
+}) {
+  const [focus, setFocus] = useState(false)
+  return (
+    <label style={{ display: "block" }}>
+      <span style={labelStyle}>{label}</span>
+      <span style={fieldChromeStyle(focus)}>
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => setFocus(true)}
+          onBlur={() => setFocus(false)}
+          style={inputTextStyle}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value} title={option.title}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </span>
+    </label>
+  )
+}
+
+export function CheckboxField({
+  label,
+  checked,
+  onChange,
+  disabled,
+}: {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+}) {
+  return (
+    <label
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        fontFamily: "var(--font-sans)",
+        fontSize: 13,
+        color: disabled ? "var(--text-muted)" : "var(--text-body)",
+      }}
+    >
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  )
+}

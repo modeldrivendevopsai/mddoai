@@ -12,6 +12,8 @@ folder-boundaries section for the `ui-` naming convention.
 
 `DocsStagePanel` (the docs stage's output review) and `DocsStartForm` (its own `FormField.tsx` primitives, internal to this package) — the one thing shown *before* any run exists, since almost every field it collects is the docs stage's own real retrieval input. The one asymmetric remote: every other stage exposes a single panel, this one exposes two.
 
+`DocsStartForm` includes `SchemaPicker.tsx`, the run's platform JSON Schema. Its Find schema button calls the host's `onFindSchema` prop, fills in the best match and lists the others. The URL stays editable, and an empty one means the run has no schema. A checkbox, off by default, adds the schema to the documentation; generation checks against it either way.
+
 ## Type sharing
 
 This package depends on `orchestrator-types` (`ai/orchestrator-types`) via an ordinary local
@@ -22,7 +24,7 @@ per package — `@module-federation/vite`'s own automatic type-generation plugin
 environment (see `vite.config.ts`'s own `dts: false` comment), and hand-syncing had already caused
 real drift, see `ai/orchestrator-types/README.md`.
 
-Contract used here: `StageId`, `STAGES`, `OrchestratorEvent`, `OrchestratorEventType`, plus `DocsOptions` (also from `orchestrator-types`, the same type `ai/ui-host/src/services/orchestrator.service.ts` imports, no longer a separate hand-synced copy).
+Contract used here: `StageId`, `STAGES`, `OrchestratorEvent`, `OrchestratorEventType`, `SchemaCandidate`, plus `DocsOptions` (also from `orchestrator-types`, the same type `ai/ui-host/src/services/orchestrator.service.ts` imports, no longer a separate hand-synced copy).
 
 ## Design system
 

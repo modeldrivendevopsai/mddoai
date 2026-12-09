@@ -22,6 +22,9 @@ CICD_PLATFORM_BUILDER_URL = required_env("CICD_PLATFORM_BUILDER_URL")
 DOCS_EXTEND_TIMEOUT = 960.0
 # Longer than cicd_platform_builder's own wait on the journal for a publish.
 PUBLISH_TIMEOUT = 60.0
+# Margin above retrieval_client.SCHEMA_TIMEOUT (120s), which the schema lookup
+# waits on.
+SCHEMA_FIND_TIMEOUT = 150.0
 
 _BUSINESS_ERROR_CODES = (400, 404, 409)
 
@@ -140,6 +143,17 @@ def add_page_to_docs(url: str, force_refresh: bool = False) -> dict:
     return _request(
         "POST", "/docs/extend", timeout=DOCS_EXTEND_TIMEOUT, json={"url": url, "force_refresh": force_refresh}
     ).json()
+
+
+def find_schemas(platform_name: str, documentation_url: str | None = None) -> dict:
+    """The JSON Schemas SchemaStore's catalog lists for a platform, best first:
+    {"candidates": [{"name", "description", "url", "source"}]}, with "source"
+    "schemastore" for SchemaStore's copy and "external" for one hosted anywhere
+    else (POST /docs/schemas/find). Changes nothing."""
+    payload = {"platform_name": platform_name}
+    if documentation_url:
+        payload["documentation_url"] = documentation_url
+    return _request("POST", "/docs/schemas/find", timeout=SCHEMA_FIND_TIMEOUT, json=payload).json()
 
 
 def get_publish_defaults() -> dict:

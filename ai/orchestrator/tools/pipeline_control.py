@@ -12,7 +12,9 @@ import tool_calling
 from clients import cicd_platform_builder_client
 
 
-def _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock=None) -> dict:
+def _docs_overrides(
+    hint, exclude_urls, max_pages, max_depth, force_refresh, mock=None, schema_url=None, schema_in_docs=None
+) -> dict:
     """Assembles cicd_platform_builder's real RerunOverrides/StartRequest
     override shape from individual tool arguments, dropping anything the
     LLM didn't actually supply. Named for docs, whose real /fetch parameters
@@ -26,6 +28,7 @@ def _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, moc
     overrides = {
         "hint": hint, "exclude_urls": exclude_urls, "max_pages": max_pages,
         "max_depth": max_depth, "force_refresh": force_refresh, "mock": mock,
+        "schema_url": schema_url, "schema_in_docs": schema_in_docs,
     }
     return {k: v for k, v in overrides.items() if v is not None}
 
@@ -37,6 +40,8 @@ def _rerun_stage_tool(
     max_depth: int | None = None,
     force_refresh: bool | None = None,
     mock: bool | None = None,
+    schema_url: str | None = None,
+    schema_in_docs: bool | None = None,
 ) -> dict:
     """Tool-call wrapper around cicd_platform_builder_client.rerun_stage():
     reads the current stage fresh via GET /status first (the real POST
@@ -52,7 +57,7 @@ def _rerun_stage_tool(
     ValueError (surfaced here as this call's own error result) - see its
     own _STAGE_OVERRIDE_KEYS for which stage accepts which fields today."""
     current_stage = cicd_platform_builder_client.get_status()["current_stage"]
-    overrides = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock)
+    overrides = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock, schema_url, schema_in_docs)
     return cicd_platform_builder_client.rerun_stage(current_stage, overrides)
 
 
@@ -66,6 +71,8 @@ def _start_pipeline_tool(
     max_depth: int | None = None,
     force_refresh: bool | None = None,
     mock: bool | None = None,
+    schema_url: str | None = None,
+    schema_in_docs: bool | None = None,
 ) -> dict:
     """Tool-call wrapper around cicd_platform_builder_client.start_pipeline():
     the real POST /start endpoint accepts the docs stage's structured
@@ -75,7 +82,7 @@ def _start_pipeline_tool(
     docs_options dict — this assembles that from whichever of the tool's
     own optional arguments the LLM actually supplied, same pattern
     _rerun_stage_tool already uses."""
-    docs_options = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock)
+    docs_options = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock, schema_url, schema_in_docs)
     return cicd_platform_builder_client.start_pipeline(platform_description, seed_url, model, docs_options)
 
 
@@ -122,8 +129,8 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                 "known-bad pages, a narrower/wider crawl) — this REPLACES the docs stage's "
                 "current output with a fresh crawl, it does not add to what's already there. To "
                 "add one specific known page without redoing the whole crawl, use "
-                "add_page_to_docs instead. Those five parameters only mean anything on the docs "
-                "stage; using them on any other stage is rejected. mock (see below) is different: "
+                "add_page_to_docs instead. Those five parameters and the two schema ones only mean "
+                "anything on the docs stage; using them on any other stage is rejected. mock (see below) is different: "
                 "it also means something on the psm, atl, and acceleo stages."
             ),
             parameters={
@@ -153,6 +160,23 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                             "for a fixed, already-valid placeholder artifact (the real prompt "
                             "config and the real validator-agent check still run). Only set this "
                             "when the human explicitly asks for a mock/test/fake rerun."
+                        ),
+                    },
+                    "schema_url": {
+                        "type": "string",
+                        "description": (
+                            "Docs stage only: the URL of the platform's JSON Schema, usually one find_schema returned. The "
+                            "generation stage checks its output against it, and the docs stage adds it "
+                            "to the documentation only when schema_in_docs is true."
+                        ),
+                    },
+                    "schema_in_docs": {
+                        "type": "boolean",
+                        "description": (
+                            "Docs stage only: whether the docs stage adds the schema at schema_url to the documentation "
+                            "the later stages read. Defaults to false, which keeps the schema for the "
+                            "generation stage's check only. Set it only when the human asks for the schema "
+                            "in the documentation. A schema too long for the documentation is left out anyway."
                         ),
                     },
                 },
@@ -254,6 +278,23 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                             "Skip the real crawl entirely and use canned placeholder output "
                             "instead, for quickly testing the pipeline's mechanics. Only set "
                             "this when the human explicitly asks for a mock/test/fake run."
+                        ),
+                    },
+                    "schema_url": {
+                        "type": "string",
+                        "description": (
+                            "The URL of the platform's JSON Schema, usually one find_schema returned. The "
+                            "generation stage checks its output against it, and the docs stage adds it "
+                            "to the documentation only when schema_in_docs is true."
+                        ),
+                    },
+                    "schema_in_docs": {
+                        "type": "boolean",
+                        "description": (
+                            "Whether the docs stage adds the schema at schema_url to the documentation "
+                            "the later stages read. Defaults to false, which keeps the schema for the "
+                            "generation stage's check only. Set it only when the human asks for the schema "
+                            "in the documentation. A schema too long for the documentation is left out anyway."
                         ),
                     },
                 },

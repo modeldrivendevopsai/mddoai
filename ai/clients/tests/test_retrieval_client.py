@@ -7,7 +7,11 @@ at their own boundary.
 """
 from unittest.mock import patch
 
+import httpx
+import pytest
+
 import retrieval_client
+from clients.agent_service_errors import AgentServiceError
 from helpers import _fake_fetch_response, _fake_page_response
 
 
@@ -47,3 +51,44 @@ def test_fetch_page_posts_url_and_force_refresh():
         json={"url": "https://example.com/docs/specific-page", "force_refresh": True},
         timeout=retrieval_client.RETRIEVAL_TIMEOUT,
     )
+
+
+def _response(status: int, payload: dict) -> httpx.Response:
+    return httpx.Response(status, json=payload, request=httpx.Request("POST", "http://retrieval/x"))
+
+
+def test_find_schemas_posts_the_name_and_documentation_url():
+    found = [{"name": "gitlab-ci", "description": "", "url": "https://gitlab.com/ci.json", "source": "external"}]
+    with patch.object(retrieval_client.httpx, "post", return_value=_response(200, {"candidates": found})) as post:
+        assert retrieval_client.find_schemas("GitLab CI", "https://docs.gitlab.com/ci/yaml/") == found
+    post.assert_called_once_with(
+        f"{retrieval_client.RETRIEVAL_URL}/schemas/find",
+        json={"platform_name": "GitLab CI", "documentation_url": "https://docs.gitlab.com/ci/yaml/"},
+        timeout=retrieval_client.SCHEMA_TIMEOUT,
+    )
+
+
+def test_find_schemas_leaves_out_a_missing_documentation_url():
+    with patch.object(retrieval_client.httpx, "post", return_value=_response(200, {"candidates": []})) as post:
+        retrieval_client.find_schemas("TeamCity")
+    assert post.call_args.kwargs["json"] == {"platform_name": "TeamCity"}
+
+
+def test_fetch_schema_returns_the_schema():
+    schema = {"url": "https://schemas.example/a.json", "content": '{"type":"object"}'}
+    with patch.object(retrieval_client.httpx, "post", return_value=_response(200, schema)) as post:
+        assert retrieval_client.fetch_schema("https://schemas.example/a.json") == schema
+    post.assert_called_once_with(
+        f"{retrieval_client.RETRIEVAL_URL}/schemas/fetch",
+        json={"url": "https://schemas.example/a.json"},
+        timeout=retrieval_client.SCHEMA_TIMEOUT,
+    )
+
+
+def test_fetch_schema_raises_retrievals_reason():
+    refused = _response(422, {"detail": "https://schemas.example/a.json answered 404."})
+    with patch.object(retrieval_client.httpx, "post", return_value=refused):
+        with pytest.raises(AgentServiceError) as raised:
+            retrieval_client.fetch_schema("https://schemas.example/a.json")
+    assert raised.value.status_code == 422
+    assert raised.value.detail == "https://schemas.example/a.json answered 404."

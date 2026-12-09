@@ -53,13 +53,14 @@ _REQUIRES_MANUAL_START = {"psm", "atl", "acceleo"}
 # manually-extended mapping rather than generic pass-through validation (an
 # override key valid for one stage but meaningless to another should still
 # be rejected, not silently ignored). docs: wraps retrieval's real /fetch
-# parameters. psm/atl/acceleo: mock only (each stage's own agent.py reads
+# parameters, plus the platform schema's address and whether docs adds the
+# schema to the documentation. psm/atl/acceleo: mock only (each stage's own agent.py reads
 # context.get("mock"), see each real service's own generate() docstring),
 # skipping the real, slow, billed LLM call for fast local iteration on a
 # prompt constraints, while still running the real validator-agent call. A stage
 # absent from this mapping accepts none.
 _STAGE_OVERRIDE_KEYS: dict[str, set[str]] = {
-    "docs": {"seed_url", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock"},
+    "docs": {"seed_url", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs"},
     "psm": {"mock"},
     "atl": {"mock"},
     "acceleo": {"mock"},

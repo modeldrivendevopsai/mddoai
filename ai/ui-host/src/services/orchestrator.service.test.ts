@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   deleteRun,
+  findSchemas,
   getEvents,
   getPlatform,
   getPlatforms,
@@ -57,6 +58,29 @@ describe("orchestratorService", () => {
         model: "gemini-flash",
       }),
     })
+  })
+
+  it("findSchemas posts the platform name and documentation URL and returns the candidates", async () => {
+    const candidates = [{ name: "gitlab-ci", description: "", url: "https://gitlab.com/s.json", source: "external" }]
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates }) })
+    vi.stubGlobal("fetch", mockFetch)
+
+    const result = await findSchemas("GitLab CI", "https://docs.gitlab.com/ci/")
+
+    expect(result).toEqual(candidates)
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/schemas/find", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform_name: "GitLab CI", documentation_url: "https://docs.gitlab.com/ci/" }),
+    })
+  })
+
+  it("findSchemas surfaces the backend's reason when the search fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false, status: 502, json: async () => ({ detail: "The schema catalog could not be searched, try again shortly." }),
+    }))
+
+    await expect(findSchemas("GitLab CI")).rejects.toThrow("The schema catalog could not be searched")
   })
 
   it("startPipeline includes docsOptions when given", async () => {

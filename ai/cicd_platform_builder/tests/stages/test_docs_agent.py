@@ -17,6 +17,7 @@ from unittest.mock import patch
 import pytest
 
 from clients import retrieval_client
+from clients.agent_service_errors import AgentServiceError
 from cicd_platform_builder.stages.docs import agent as docs_stage
 from helpers import _fake_fetch_response
 
@@ -106,3 +107,54 @@ def test_docs_stage_raises_a_clear_error_on_empty_seed_url_instead_of_calling_re
             docs_stage.docs_stage({})
 
     mock_httpx.post.assert_not_called()
+
+
+_SCHEMA = {"url": "https://schemas.example/ci.json", "content": '{"type":"object"}'}
+
+
+def _docs_with_schema(context, schema=_SCHEMA):
+    with patch.object(retrieval_client, "fetch_documentation", return_value=_fake_fetch_response().json()) as crawl, \
+         patch.object(retrieval_client, "fetch_schema", return_value=schema) as fetch_schema:
+        result = docs_stage.docs_stage({"seed_url": "https://example.com/docs", "schema_url": "https://schemas.example/ci.json", **context})
+    return result, crawl, fetch_schema
+
+
+def test_docs_stage_adds_the_platform_schema_as_a_page_of_its_own_when_asked():
+    result, _, fetch_schema = _docs_with_schema({"schema_in_docs": True})
+
+    fetch_schema.assert_called_once_with("https://schemas.example/ci.json")
+    assert result.startswith("Fetched 1 page(s) from https://example.com/docs, confidence 0.80. Added the platform schema from https://schemas.example/ci.json.")
+    assert result.endswith('Some real content.\n\n# https://schemas.example/ci.json\n```json\n{"type":"object"}\n```')
+
+
+def test_docs_stage_leaves_the_schema_out_unless_asked_but_still_checks_it_can_be_fetched():
+    for context in ({}, {"schema_in_docs": False}):
+        result, _, fetch_schema = _docs_with_schema(context)
+
+        fetch_schema.assert_called_once_with("https://schemas.example/ci.json")
+        assert "schema" not in result
+
+
+def test_docs_stage_leaves_out_a_schema_over_the_limit_and_says_so():
+    too_long = {"url": "https://schemas.example/ci.json", "content": "x" * (docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1)}
+    result, _, _ = _docs_with_schema({"schema_in_docs": True}, too_long)
+
+    assert "Left out the platform schema from https://schemas.example/ci.json" in result
+    assert "x" * 100 not in result
+
+
+def test_docs_stage_fails_on_a_schema_it_cannot_fetch_before_crawling():
+    refused = AgentServiceError(422, "https://schemas.example/ci.json answered 404.")
+    with patch.object(retrieval_client, "fetch_documentation") as crawl, \
+         patch.object(retrieval_client, "fetch_schema", side_effect=refused):
+        with pytest.raises(AgentServiceError, match="answered 404"):
+            docs_stage.docs_stage({"seed_url": "https://example.com/docs", "schema_url": "https://schemas.example/ci.json"})
+
+    crawl.assert_not_called()
+
+
+def test_docs_stage_mock_fetches_no_schema():
+    with patch.object(retrieval_client, "fetch_schema") as fetch_schema:
+        docs_stage.docs_stage({"seed_url": "https://example.com/docs", "schema_url": "https://schemas.example/ci.json", "mock": True})
+
+    fetch_schema.assert_not_called()

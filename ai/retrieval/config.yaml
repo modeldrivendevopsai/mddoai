@@ -264,6 +264,58 @@ QUERY: >-
   pipeline configuration syntax reference stages jobs triggers runners agents
   artifacts environment variables schema keyword
 
+# --- Platform schemas (schemas.py) ----------------------------------------------
+
+# SchemaStore's catalog: one entry per kind of file, with the URL of its JSON
+# Schema. An entry points either to a copy SchemaStore hosts or to the schema a
+# project publishes for its own files, so one lookup finds both.
+SCHEMA_CATALOG_URL: https://www.schemastore.org/api/json/catalog.json
+
+# Where SchemaStore's own copies live. A schema anywhere else is the platform's
+# own, and comes before SchemaStore's copy in a lookup. Checked against the
+# catalog by hand (2026-12): these are the only SchemaStore addresses in it.
+SCHEMASTORE_URL_PREFIXES:
+  - https://www.schemastore.org/
+  - https://json.schemastore.org/
+  - https://raw.githubusercontent.com/SchemaStore/
+
+# Words many catalog entries share. They help rank a match but never make one
+# on their own, so "TeamCity CI" does not match "Travis CI". Written without a
+# plural s, as words are compared. This project's own list.
+SCHEMA_GENERIC_WORDS: [ci, cd, pipeline, config, configuration, yaml, yml, json, file, server]
+
+# How many of the word-matched catalog entries the model is shown to pick from.
+# A name such as "GitHub Actions" shares words with about twenty entries, and
+# the right one ("GitHub Workflow") is not first by words alone. Round number
+# above that, measured on the catalog by hand (2026-12).
+SCHEMA_SHORTLIST_SIZE: 30
+
+# How many catalog entries a lookup returns, best first. Round number: enough
+# for a person to spot the right one when the model's pick is wrong.
+MAX_SCHEMA_CANDIDATES: 5
+
+# Seconds to wait for the model that orders the shortlist. Shorter than
+# AI_LAYER_TIMEOUT because a person is waiting on the lookup, and the word
+# order is a usable answer without it. Round number, not measured.
+SCHEMA_RANKING_TIMEOUT: 60.0
+
+# The largest schema or catalog download accepted, in bytes. Azure Pipelines'
+# schema, the largest one checked (2026-12), is about 1.6 MB, so 4 MiB leaves
+# room. validator-agent's own limit for a schema is above this.
+MAX_SCHEMA_BYTES: 4194304
+
+# Seconds to wait on a schema or catalog download. Round number, not measured.
+SCHEMA_FETCH_TIMEOUT: 30.0
+
+# How many times a schema whose root only points to another file
+# ("$ref": "https://...") is followed. SchemaStore's CircleCI entry is one such
+# pointer to CircleCI's own schema. Round number.
+MAX_SCHEMA_REFERENCE_HOPS: 2
+
+# Redirects followed per download. Each new address is checked like the first.
+# Round number.
+MAX_SCHEMA_REDIRECTS: 5
+
 # --- LLM prompts (ai-layer /chat system prompts) --------------------------------
 
 # Used by _llm_rank_links to judge which candidate links look like real
@@ -293,3 +345,20 @@ CLEAN_CONTENT_PROMPT: >-
   must be returned byte-for-byte as given. If a page has no chrome left to remove, return
   it completely unchanged. Respond with ONLY the cleaned markdown, no preamble, no
   explanation, no code fence wrapping the whole response.
+
+# Used by schemas.py to order the shortlist of catalog entries. The final
+# sentence is load-bearing: the answer is parsed as one JSON array of URLs, the
+# same contract as LINK_RANKING_PROMPT.
+SCHEMA_RANKING_PROMPT: >-
+  You are choosing the JSON Schema of a CI/CD platform's pipeline definition file: the
+  file a project writes to tell that platform what to build, test and deploy (for example
+  .gitlab-ci.yml for GitLab CI). You are given the platform's name, its documentation URL
+  when known, and candidate schemas from SchemaStore's catalog, each with its URL, name,
+  description, and source: "schemastore" when SchemaStore hosts a copy, "external" when it
+  is hosted anywhere else, usually by the platform's own project but sometimes by a third
+  party (judge by the URL's host). Return the URLs of the candidates that are the schema of
+  that pipeline definition file, best first. When the platform's own schema and a
+  SchemaStore copy both fit, put the platform's own first. Leave out schemas of any other
+  file, such as a reusable action's metadata, a command line tool's settings or an issue
+  template. When none fits, return an empty array. Respond with ONLY a JSON array of
+  strings, no other text.

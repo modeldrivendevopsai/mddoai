@@ -1,12 +1,15 @@
 """Validation of a generated pipeline file: a short, plain-language checklist
 rather than a raw parser dump, since the reader is not a DevOps engineer.
 
-Pure Python, no JVM, and no knowledge of any platform. The check made is that
-the file parses as YAML. A file that is not YAML (a Jenkinsfile, say) cannot be
-checked, which is reported as skipped, never as passed.
+Pure Python, no JVM, and no knowledge of any platform. The checks made are that
+the file parses as YAML and, when the caller gives the platform's JSON Schema,
+that it follows that schema; without a schema there is no schema check. A file
+that is not YAML (a Jenkinsfile, say) cannot be checked, which is reported as
+skipped, never as passed, and so is a schema check on YAML that does not parse.
 """
 import yaml
 
+import schema_check
 from check_results import PipelineValidation, check, skipped
 
 # The file endings a pipeline can be checked as YAML for.
@@ -48,9 +51,15 @@ def _yaml_problems(content: str) -> list[str]:
     return []
 
 
-def check_pipeline(content: str, filename: str) -> PipelineValidation:
-    """The checklist for a generated file. `filename` says whether it is YAML."""
+def check_pipeline(content: str, filename: str, platform_schema: str | None = None) -> PipelineValidation:
+    """The checklist for a generated file. `filename` says whether it is YAML.
+    `platform_schema` is the platform's JSON Schema as JSON text, if any."""
     if not filename.lower().endswith(_YAML_SUFFIXES):
         return {"valid": True, "checks": [skipped("format", "The file can be checked", ["Only YAML pipeline files can be checked."])]}
     checks = [check("yaml", "The file is valid YAML", _yaml_problems(content))]
+    if platform_schema is not None:
+        if checks[0]["status"] == "fail":
+            checks.append(skipped(schema_check.CHECK_ID, schema_check.TITLE, ["The file is not valid YAML."]))
+        else:
+            checks.append(schema_check.check_schema(content, platform_schema))
     return {"valid": all(entry["status"] != "fail" for entry in checks), "checks": checks}

@@ -38,6 +38,8 @@ class StartRequest(BaseModel):
     max_depth: int | None = Field(default=None, ge=1)
     force_refresh: bool | None = None
     mock: bool | None = None
+    schema_url: str | None = None
+    schema_in_docs: bool | None = None
 
 
 class ReviewRequest(BaseModel):
@@ -52,7 +54,10 @@ class RerunOverrides(BaseModel):
     recognizes which field; an override this model allows but the current
     stage doesn't recognize still raises there. `mock` is the one field two
     stages share: docs skips the real crawl, psm skips the real LLM call -
-    each stage's own agent reads it from context, this model just carries it."""
+    each stage's own agent reads it from context, this model just carries it.
+    `schema_url` is the platform's JSON Schema: the generation stage checks its
+    output against it, and docs adds it to the documentation only when
+    `schema_in_docs` is true and it is short enough."""
 
     seed_url: str | None = None
     hint: str | None = None
@@ -61,6 +66,8 @@ class RerunOverrides(BaseModel):
     max_depth: int | None = Field(default=None, ge=1)
     force_refresh: bool | None = None
     mock: bool | None = None
+    schema_url: str | None = None
+    schema_in_docs: bool | None = None
 
 
 class RerunRequest(BaseModel):
@@ -180,7 +187,8 @@ def start_endpoint(request: StartRequest):
     if runs.current().busy:
         raise HTTPException(status_code=409, detail=_BUSY_DETAIL)
     docs_options = request.model_dump(
-        include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock"}, exclude_none=True
+        include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs"},
+        exclude_none=True,
     )
     try:
         return runs.start_pipeline(request.platform_description, request.seed_url, request.model, docs_options)

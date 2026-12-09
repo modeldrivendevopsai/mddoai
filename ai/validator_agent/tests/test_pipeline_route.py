@@ -18,6 +18,24 @@ def test_a_pipeline_is_checked_as_yaml():
     assert [(c["id"], c["status"]) for c in response.json()["checks"]] == [("yaml", "pass")]
 
 
+def test_a_pipeline_is_checked_against_the_schema_given():
+    schema = '{"type": "object", "required": ["steps"]}'
+
+    body = _post(platform_schema=schema).json()
+
+    assert body["valid"] is False
+    assert body["checks"][1] == {
+        "id": "schema", "title": "The file follows the platform's schema", "status": "fail",
+        "details": ["$: 'steps' is a required property"],
+    }
+
+
+def test_a_schema_over_the_limit_is_refused(monkeypatch):
+    monkeypatch.setattr(main, "MAX_CONTENT_BYTES", 10)
+
+    assert _post(platform_schema='{"type": "object", "title": "long"}').status_code == 413
+
+
 def test_a_failing_pipeline_is_still_a_normal_200_answer():
     response = _post(content="name: [a\n")
 

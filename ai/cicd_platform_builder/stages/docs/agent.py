@@ -4,6 +4,15 @@ formatting the result. Pure and run-agnostic, like every stage agent (see
 stages/__init__.py's own docstring): takes a plain context dict, knows
 nothing about IntegrationRun.
 
+When the run has a platform schema (context["schema_url"]), it is fetched before
+the crawl, so a schema that cannot be used fails the stage before a long crawl
+is spent. It becomes one more page of the output only when
+context["schema_in_docs"] is true and it is no longer than
+SCHEMA_IN_DOCS_MAX_CHARS: the schema is the platform's syntax reference in
+machine-readable form, but every page of the docs goes into later stages'
+prompts. Whether to add it is the run's choice, so runs with and without it can
+be compared. The generation stage checks against the schema either way.
+
 Not related to actions.py's extend_with_page() in this same folder, despite
 both wrapping retrieval_client calls: docs_stage() replaces the docs stage's
 whole output via a real crawl, dispatched through run_stage()/rerun();
@@ -28,6 +37,9 @@ _STUB_DOCS = os.environ.get("ORCHESTRATOR_STUB_DOCS", "").strip().lower() in ("1
 # the floor below which that's treated as a hard failure, not a low-quality result
 # for a human to review, an engineering guess, not measured against a real corpus.
 _DOCS_MIN_CONFIDENCE = 0.15
+# The longest schema, as compact JSON characters, added to the documentation. A
+# longer one is used only by the generation stage's check.
+_SCHEMA_IN_DOCS_MAX_CHARS = int(os.environ["SCHEMA_IN_DOCS_MAX_CHARS"])
 
 
 def docs_stage(context: dict) -> str:
@@ -62,6 +74,8 @@ def docs_stage(context: dict) -> str:
             "from — none was given. Start a real run with start_pipeline, or set mock=true to "
             "skip the crawl entirely."
         )
+    schema_url = context.get("schema_url")
+    schema = retrieval_client.fetch_schema(schema_url) if schema_url else None
     constraints = context.get("constraints", {}).get("docs", [])
     hint = context.get("hint") or (" ".join(constraints) if constraints else None)
 
@@ -81,4 +95,16 @@ def docs_stage(context: dict) -> str:
             f"(confidence {confidence:.2f}, {len(pages)} usable page(s))."
         )
     content = "\n\n".join(f"# {p['url']}\n{p['markdown']}" for p in pages)
-    return f"Fetched {len(pages)} page(s) from {seed_url}, confidence {confidence:.2f}.\n\n{content}"
+    summary = f"Fetched {len(pages)} page(s) from {seed_url}, confidence {confidence:.2f}."
+    if schema and context.get("schema_in_docs"):
+        if len(schema["content"]) > _SCHEMA_IN_DOCS_MAX_CHARS:
+            summary += (
+                f" Left out the platform schema from {schema['url']}: {len(schema['content'])} characters,"
+                f" over the {_SCHEMA_IN_DOCS_MAX_CHARS} allowed in the documentation."
+            )
+        else:
+            # A page of its own, like a fetched one. The JSON is on one line, so no
+            # line of it can start a heading or close the code fence.
+            content += f"\n\n# {schema['url']}\n```json\n{schema['content']}\n```"
+            summary += f" Added the platform schema from {schema['url']}."
+    return f"{summary}\n\n{content}"

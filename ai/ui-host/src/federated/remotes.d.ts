@@ -48,10 +48,11 @@ declare module "uiRemoteStageDocs/DocsStagePanel" {
 }
 
 declare module "uiRemoteStageDocs/DocsStartForm" {
-  import type { DocsOptions } from "orchestrator-types"
+  import type { DocsOptions, SchemaCandidate } from "orchestrator-types"
 
   export interface DocsStartFormProps {
     onStart: (platformName: string, documentationUrl: string, docsOptions?: DocsOptions) => void
+    onFindSchema: (platformName: string, documentationUrl?: string) => Promise<SchemaCandidate[]>
   }
 
   export function DocsStartForm(props: DocsStartFormProps): React.JSX.Element

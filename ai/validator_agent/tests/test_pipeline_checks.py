@@ -17,7 +17,9 @@ def test_a_file_that_parses_as_yaml_passes():
 
     assert result == {
         "valid": True,
-        "checks": [{"id": "yaml", "title": "The file is valid YAML", "status": "pass", "details": []}],
+        "checks": [
+            {"id": "yaml", "title": "The file is valid YAML", "status": "pass", "details": []},
+        ],
     }
 
 

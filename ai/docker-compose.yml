@@ -79,6 +79,11 @@ services:
       - JOURNAL_URL=http://journal:8120
       - PIM_METAMODEL_PATH=/pim_metamodel.ecore
       - PIM_SAMPLE_INSTANCE_PATH=/pim_sample_instance.pimmm
+      # The longest platform schema, in characters of compact JSON, the docs stage adds to the
+      # documentation, which later stages put in their prompts; a longer one is only checked
+      # against. Round number above the common CI schemas measured on 2026-12-10 (GitHub
+      # Workflow about 82,000, GitLab CI about 75,000), far below Azure Pipelines' (about 581,000).
+      - SCHEMA_IN_DOCS_MAX_CHARS=100000
     volumes:
       # The PIM metamodel, read-only.
       - ../meta_models/com.mddoai.metamodel.pim/model/pimMM.ecore:/pim_metamodel.ecore:ro

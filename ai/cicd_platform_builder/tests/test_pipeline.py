@@ -50,7 +50,7 @@ Tests verify:
 """
 import threading
 import time
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -58,6 +58,7 @@ from clients import acceleo_agent_client, atl_agent_client, execution_agent_clie
 from cicd_platform_builder import pipeline
 from cicd_platform_builder.stages.pim import agent as pim_agent
 from helpers import (
+    PASSING_PIPELINE_CHECKS,
     _MINIMAL_ATL_WITH_OUTPUT_MODEL_NAME,
     _acceleo_generation_result,
     _atl_generation_result,
@@ -67,6 +68,11 @@ from helpers import (
     _psm_generation_result,
     _validation_result,
 )
+
+# The generation stage's check of its one generated file, with no schema.
+_PASSING_VALIDATION = {
+    "valid": True, "schema_url": None, "schema_sha256": None, "schema_problem": None, "files": {".gitlab-ci.yml": PASSING_PIPELINE_CHECKS},
+}
 
 
 def test_stages_order():
@@ -98,7 +104,7 @@ def test_run_stage_calls_current_stage_agent_and_reports_its_output():
     assert result == {
         "stage": "generation", "output": "stages: []\n",
         "psm_instance": "<gitlabMM:Pipeline/>", "generated_files": {".gitlab-ci.yml": "stages: []\n"},
-        "attempt": "attempt_1",
+        "attempt": "attempt_1", "validation": _PASSING_VALIDATION,
     }
 
 
@@ -437,6 +443,20 @@ def test_pending_manual_start_stage_accepts_a_mock_override_on_rerun():
     assert mock_run_psm.call_args.kwargs.get("mock") is True
 
 
+def test_docs_rerun_accepts_the_schema_choice_and_keeps_it_for_later_stages():
+    o = pipeline.IntegrationRun()
+    o.last_context = {"platform_description": "Woodpecker CI", "seed_url": "https://woodpecker-ci.org/docs"}
+
+    docs = MagicMock(return_value="docs")
+    with patch.dict(pipeline.stages.stage_agents, {"docs": docs}):
+        o.rerun({"schema_url": "https://schemas.example/woodpecker.json", "schema_in_docs": False})
+        o._last_thread.join(timeout=5)
+
+    sent = docs.call_args.args[0]
+    assert sent["schema_url"] == "https://schemas.example/woodpecker.json" and sent["schema_in_docs"] is False
+    assert o.last_context["schema_url"] == "https://schemas.example/woodpecker.json"
+
+
 def test_review_approved_accumulates_outputs_through_generation():
     atl_result = _atl_generation_result(artifact=_MINIMAL_ATL_WITH_OUTPUT_MODEL_NAME)
     acceleo_result = _acceleo_generation_result(artifact="[module generate('gitlab')] ...")
@@ -464,7 +484,7 @@ def test_review_approved_accumulates_outputs_through_generation():
     assert completed["data"] == {
         "stage": "generation", "output": "stages: []\n",
         "psm_instance": "<gitlabMM:Pipeline/>", "generated_files": {".gitlab-ci.yml": "stages: []\n"},
-        "attempt": "attempt_1",
+        "attempt": "attempt_1", "validation": _PASSING_VALIDATION,
     }
     # The real point of this test: atl's and acceleo's own real, approved
     # output actually reached generation's own real execution call, not
@@ -870,7 +890,7 @@ def test_run_stage_async_records_call_completed_on_success():
     assert completed["data"] == {
         "stage": "generation", "output": "stages: []\n",
         "psm_instance": "<gitlabMM:Pipeline/>", "generated_files": {".gitlab-ci.yml": "stages: []\n"},
-        "attempt": "attempt_1",
+        "attempt": "attempt_1", "validation": _PASSING_VALIDATION,
     }
 
 

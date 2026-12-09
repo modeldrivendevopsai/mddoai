@@ -14,6 +14,7 @@ from retrieval import (
     fetch_documentation,
     fetch_single_page,
 )
+from schemas import PlatformSchema, SchemaCandidate, SchemaDownloadError, fetch_schema, find_schemas
 
 # retrieval.py only calls logger.info/.warning; basicConfig here is what
 # actually makes those calls visible. LOG_LEVEL is operator-tunable.
@@ -28,6 +29,12 @@ app = FastAPI(title="MDDOAI Retrieval")
 # The longest hint a request may carry (engineering guess: far longer than a sentence
 # typed into the start form).
 MAX_HINT_LENGTH = 500
+# The longest platform name a schema lookup takes (engineering guess: far longer
+# than any real platform's name).
+MAX_PLATFORM_NAME_LENGTH = 100
+# The longest documentation URL a schema lookup passes on to the model
+# (engineering guess: far longer than any real documentation link).
+MAX_DOCUMENTATION_URL_LENGTH = 2000
 
 
 class FetchRequest(BaseModel):
@@ -53,6 +60,21 @@ class FetchPageRequest(BaseModel):
     url: HttpUrl
     force_refresh: bool = False
     model: str | None = None
+
+
+class SchemaFindRequest(BaseModel):
+    platform_name: str = Field(..., min_length=1, max_length=MAX_PLATFORM_NAME_LENGTH)
+    # Helps the model tell the platform's pipeline file from its other files. Only
+    # shown to the model, never fetched, so any text is accepted.
+    documentation_url: str | None = Field(None, max_length=MAX_DOCUMENTATION_URL_LENGTH)
+
+
+class SchemaFindResult(BaseModel):
+    candidates: list[SchemaCandidate]
+
+
+class SchemaFetchRequest(BaseModel):
+    url: HttpUrl
 
 
 def _fail_with_500(context: str, url, e: Exception) -> HTTPException:
@@ -111,3 +133,37 @@ async def fetch_page_endpoint(request: FetchPageRequest) -> Page:
         raise _fail_with_500("POST /fetch/page", request.url, e)
     logger.info("POST /fetch/page done url=%s success=%s", request.url, page["success"])
     return page
+
+
+@app.post("/schemas/find", response_model=SchemaFindResult)
+async def find_schemas_endpoint(request: SchemaFindRequest) -> SchemaFindResult:
+    """The JSON Schemas SchemaStore's catalog lists for a platform, best first:
+    the platform's own before SchemaStore's copy. 502 when the catalog cannot be
+    read, which is no fault of the caller's."""
+    logger.info("POST /schemas/find platform_name=%r documentation_url=%s", request.platform_name, request.documentation_url)
+    documentation_url = request.documentation_url or None
+    try:
+        candidates = await find_schemas(request.platform_name, documentation_url)
+    except (ValueError, SchemaDownloadError) as e:
+        logger.error("POST /schemas/find failed: %s", e)
+        raise HTTPException(status_code=502, detail=f"The schema catalog could not be read: {e}")
+    except Exception as e:
+        raise _fail_with_500("POST /schemas/find", request.platform_name, e)
+    logger.info("POST /schemas/find done candidates=%d", len(candidates))
+    return SchemaFindResult(candidates=candidates)
+
+
+@app.post("/schemas/fetch", response_model=PlatformSchema)
+async def fetch_schema_endpoint(request: SchemaFetchRequest) -> PlatformSchema:
+    """The JSON Schema at a URL, as compact JSON text. 422 when the URL cannot
+    give one (not a public address, not reachable, not a JSON Schema), with the
+    reason."""
+    logger.info("POST /schemas/fetch url=%s", request.url)
+    try:
+        schema = await fetch_schema(str(request.url))
+    except (ValueError, SchemaDownloadError) as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        raise _fail_with_500("POST /schemas/fetch", request.url, e)
+    logger.info("POST /schemas/fetch done url=%s chars=%d", schema["url"], len(schema["content"]))
+    return schema

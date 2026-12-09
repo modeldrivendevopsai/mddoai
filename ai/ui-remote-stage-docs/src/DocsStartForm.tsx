@@ -1,10 +1,12 @@
 import { useState } from "react"
 import { Button } from "design-system"
-import { TextField, NumberField, TextAreaField } from "./FormField"
-import type { DocsOptions } from "orchestrator-types"
+import { CheckboxField, TextField, NumberField, TextAreaField } from "./FormField"
+import { SchemaPicker } from "./SchemaPicker"
+import type { DocsOptions, SchemaCandidate } from "orchestrator-types"
 
 interface DocsStartFormProps {
   onStart: (platformName: string, documentationUrl: string, docsOptions?: DocsOptions) => void
+  onFindSchema: (platformName: string, documentationUrl?: string) => Promise<SchemaCandidate[]>
 }
 
 function parseExcludeUrls(text: string): string[] {
@@ -29,14 +31,15 @@ const MOCK_DOCUMENTATION_URL = "https://example.com/mock-docs"
 // own real input: documentation URL + retrieval's own real retry/steer
 // levers (hint, exclude URLs, max pages/depth, force refresh, mock) as an
 // Advanced section, sent to orchestrator's own start-pipeline request
-// alongside them. The one field that ISN'T docs-specific is platform name
+// alongside them, plus the platform's JSON Schema (SchemaPicker), which the
+// docs stage adds to the documentation and generation checks files against. The one field that ISN'T docs-specific is platform name
 // (platform_description) — docs itself never reads it, but every later
 // stage (PIM/PSM/...) falls back to
 // it, so it's collected once here rather than re-asked per stage. Filed
 // next to DocsStagePanel.tsx (its output-review counterpart), not merged
 // into it: input-collection and output-review are different enough shapes
 // that one function handling both would be doing two jobs.
-export function DocsStartForm({ onStart }: DocsStartFormProps) {
+export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
   const [platformName, setPlatformName] = useState("")
   const [documentationUrl, setDocumentationUrl] = useState("")
   const [maxPages, setMaxPages] = useState("")
@@ -45,6 +48,8 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
   const [excludeUrlsText, setExcludeUrlsText] = useState("")
   const [forceRefresh, setForceRefresh] = useState(false)
   const [mock, setMock] = useState(false)
+  const [schemaUrl, setSchemaUrl] = useState("")
+  const [schemaInDocs, setSchemaInDocs] = useState(false)
   // Mock doesn't need real input (see randomMockPlatformName() above) —
   // only require the fields to be filled when mock is off.
   const canSubmit = mock || (platformName.trim() && documentationUrl.trim())
@@ -65,6 +70,10 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
     if (excludeUrls.length) docsOptions.exclude_urls = excludeUrls
     if (forceRefresh) docsOptions.force_refresh = true
     if (mock) docsOptions.mock = true
+    if (schemaUrl.trim()) {
+      docsOptions.schema_url = schemaUrl.trim()
+      docsOptions.schema_in_docs = schemaInDocs
+    }
     onStart(finalPlatformName, finalDocumentationUrl, docsOptions)
   }
 
@@ -95,6 +104,15 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
         value={documentationUrl}
         placeholder="https://www.jetbrains.com/help/teamcity/"
         onChange={setDocumentationUrl}
+      />
+      <SchemaPicker
+        platformName={platformName}
+        documentationUrl={documentationUrl}
+        schemaUrl={schemaUrl}
+        inDocs={schemaInDocs}
+        onSchemaUrlChange={setSchemaUrl}
+        onInDocsChange={setSchemaInDocs}
+        onFind={onFindSchema}
       />
 
       <details>
@@ -130,32 +148,12 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
             placeholder="https://docs.example.com/ci/old-page/"
             onChange={setExcludeUrlsText}
           />
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontFamily: "var(--font-sans)",
-              fontSize: 13,
-              color: "var(--text-body)",
-            }}
-          >
-            <input type="checkbox" checked={forceRefresh} onChange={(e) => setForceRefresh(e.target.checked)} />
-            Force refresh (redo content cleanup)
-          </label>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontFamily: "var(--font-sans)",
-              fontSize: 13,
-              color: "var(--text-body)",
-            }}
-          >
-            <input type="checkbox" checked={mock} onChange={(e) => setMock(e.target.checked)} />
-            Mock (no crawl and no model calls: every stage returns a fixed example, so rules change nothing)
-          </label>
+          <CheckboxField label="Force refresh (redo content cleanup)" checked={forceRefresh} onChange={setForceRefresh} />
+          <CheckboxField
+            label="Mock (no crawl and no model calls: every stage returns a fixed example, so rules change nothing)"
+            checked={mock}
+            onChange={setMock}
+          />
         </div>
       </details>
 

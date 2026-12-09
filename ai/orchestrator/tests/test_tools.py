@@ -1,6 +1,6 @@
 """
 tools/ package unit tests: get_tools() assembles pipeline_control.py's
-generic tools and docs.py's 1 docs-only tool into one list; stage_metadata()
+generic tools and docs.py's tools into one list; stage_metadata()
 caches cicd_platform_builder's real GET /stages response. No real API calls —
 clients/cicd_platform_builder_client's functions are mocked.
 
@@ -9,8 +9,8 @@ Tests verify:
      tools.get_tools()'s real, declared shape) scopes add_page_to_docs to
      the docs stage only, while the pipeline-control tools are
      available regardless of stage.
-  2. add_page_to_docs points directly at cicd_platform_builder_client's own
-     function — no local wrapper needed here, that logic lives server-side,
+  2. add_page_to_docs and find_schema point directly at
+     cicd_platform_builder_client's own functions — no local wrapper needed here, that logic lives server-side,
      in cicd_platform_builder's own test suite.
   3. rerun_stage's own wrapper resolves the real current stage via GET
      /status first (the tool's schema takes only the docs-specific
@@ -36,8 +36,8 @@ def test_load_tools_scopes_docs_only_tools_to_the_docs_stage():
 
     assert "add_page_to_docs" in docs_tools
     assert "add_page_to_docs" not in psm_tools
-    # the five pipeline-control tools have no "stages" key, available everywhere
-    global_tools = {"run_stage", "rerun_stage", "stage_result", "add_constraint", "start_pipeline"}
+    # these tools have no "stages" key, available everywhere
+    global_tools = {"run_stage", "rerun_stage", "stage_result", "add_constraint", "start_pipeline", "find_schema"}
     assert global_tools <= docs_tools
     assert global_tools <= psm_tools
 
@@ -45,6 +45,12 @@ def test_load_tools_scopes_docs_only_tools_to_the_docs_stage():
 def test_add_page_to_docs_tool_points_directly_at_the_client_function():
     docs_tool = next(t for t in tools.get_tools() if t.name == "add_page_to_docs")
     assert docs_tool.impl is cicd_platform_builder_client.add_page_to_docs
+
+
+def test_find_schema_tool_points_directly_at_the_client_function():
+    schema_tool = next(t for t in tools.get_tools() if t.name == "find_schema")
+    assert schema_tool.impl is cicd_platform_builder_client.find_schemas
+    assert schema_tool.parameters["required"] == ["platform_name"]
 
 
 def test_rerun_stage_tool_resolves_the_current_stage_before_calling_the_client():
@@ -85,6 +91,31 @@ def test_start_pipeline_tool_forwards_model_and_docs_overrides():
         )
 
     mock_start.assert_called_once_with("GitLab CI", "https://docs.gitlab.com/ci/", "gemini-flash", {"mock": True})
+
+
+def test_start_pipeline_tool_forwards_the_schema_choice():
+    start_tool = next(t for t in tools.get_tools() if t.name == "start_pipeline")
+    with patch.object(
+        cicd_platform_builder_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
+    ) as mock_start:
+        start_tool.impl(
+            platform_description="GitLab CI", seed_url="https://docs.gitlab.com/ci/",
+            schema_url="https://gitlab.com/schema.json", schema_in_docs=False,
+        )
+
+    mock_start.assert_called_once_with(
+        "GitLab CI", "https://docs.gitlab.com/ci/", None,
+        {"schema_url": "https://gitlab.com/schema.json", "schema_in_docs": False},
+    )
+
+
+def test_rerun_stage_tool_forwards_the_schema_choice():
+    rerun_tool = next(t for t in tools.get_tools() if t.name == "rerun_stage")
+    with patch.object(cicd_platform_builder_client, "get_status", return_value={"current_stage": "docs"}):
+        with patch.object(cicd_platform_builder_client, "rerun_stage", return_value={"status": "started", "stage": "docs"}) as mock_rerun:
+            rerun_tool.impl(schema_url="https://gitlab.com/schema.json", schema_in_docs=True)
+
+    mock_rerun.assert_called_once_with("docs", {"schema_url": "https://gitlab.com/schema.json", "schema_in_docs": True})
 
 
 def test_start_pipeline_tool_omits_docs_overrides_when_none_given():

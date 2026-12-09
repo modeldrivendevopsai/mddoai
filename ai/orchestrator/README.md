@@ -109,7 +109,7 @@ stage. The docs-specific one is scoped to `stages: [docs]`, wrapping `cicd_platf
 `/docs/extend` endpoint, which in turn wraps `retrieval`'s real single-page fetch capability:
 
 - **`run_stage(context)`** — start the current stage running (in the background) with new input.
-- **`rerun_stage(hint=None, exclude_urls=None, max_pages=None, max_depth=None, force_refresh=None, mock=None)`**
+- **`rerun_stage(hint=None, exclude_urls=None, max_pages=None, max_depth=None, force_refresh=None, mock=None, schema_url=None, schema_in_docs=None)`**
   — redo the current stage, reusing its last context plus any constraints. Its schema takes no
   `stage_id` at all, but `cicd_platform_builder`'s real `POST /rerun/{stage_id}` needs one in its
   path, so this is one of the two tools with a real local wrapper (`tools/pipeline_control.py`'s
@@ -125,13 +125,19 @@ stage. The docs-specific one is scoped to `stages: [docs]`, wrapping `cicd_platf
 - **`stage_result(stage_id, approved, correction=None)`** — record a review decision; approving
   advances the pipeline and starts the next stage immediately, same as `POST /review` does.
 - **`add_constraint(stage, constraint)`** — record a correction without rerunning yet.
-- **`start_pipeline(platform_description, seed_url, model=None, hint=None, exclude_urls=None, max_pages=None, max_depth=None, force_refresh=None, mock=None)`**
+- **`start_pipeline(platform_description, seed_url, model=None, hint=None, exclude_urls=None, max_pages=None, max_depth=None, force_refresh=None, mock=None, schema_url=None, schema_in_docs=None)`**
   — reset the pipeline and start the `docs` stage fresh for a *different* platform. The optional
   parameters steer the very first real crawl the same way `rerun_stage`'s own do for a later
   one (including `mock`, for a fast canned run with no real crawl) — real REST fields
   `POST /start` has always accepted, assembled from the tool's own flat arguments by
   `tools/pipeline_control.py`'s `_start_pipeline_tool` wrapper, the same pattern
-  `_rerun_stage_tool` uses.
+  `_rerun_stage_tool` uses. `schema_url` is the platform's JSON Schema: generation checks every
+  file against it. Docs adds it to the documentation only when `schema_in_docs` is true and the
+  schema is short enough.
+- **`find_schema(platform_name, documentation_url=None)`** (`tools/docs.py`, any stage): the JSON
+  Schemas known for a platform, best first, the platform's own before SchemaStore's, for
+  `start_pipeline`'s or `rerun_stage`'s `schema_url`. The same lookup as `POST /schemas/find`.
+  Changes nothing.
 - **`publish_platform(name=None, output_filename=None, version=None)`**: publishes the completed
   run's platform, the same action as `POST /publish`. The first two default as `GET /publish`
   describes, and `version` (`MAJOR.MINOR.PATCH`) defaults to the patch after the platform's highest.
@@ -245,6 +251,7 @@ own busy guard, surfaced here via the shared `CicdPlatformBuilderError` handler)
 `hint`, `exclude_urls`, `max_pages`, `max_depth`, and `force_refresh` are optional, the same real
 retrieval parameters `/rerun/docs`'s `overrides` accepts. `mock` is also optional: when set, the
 docs stage skips the real crawl entirely and returns canned placeholder output instantly.
+`schema_url` and `schema_in_docs` are optional too: see `start_pipeline` above.
 
 Request (minimal):
 ```json
@@ -255,6 +262,13 @@ Response (`202`), immediately, before the fetch has necessarily finished:
 ```json
 { "status": "started", "stage": "docs" }
 ```
+
+### `POST /schemas/find`
+
+`{"platform_name", "documentation_url"}` (the URL is optional) returns `{"candidates": [{name,
+description, url, source}]}`, best first, from `cicd_platform_builder`'s `POST /docs/schemas/find`.
+The docs start form's Find schema button calls it. Changes nothing. `400` with the reason for a
+refused request, `502` when the catalog cannot be searched.
 
 ### `POST /reset`
 

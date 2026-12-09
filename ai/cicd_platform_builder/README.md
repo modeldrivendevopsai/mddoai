@@ -11,13 +11,14 @@ over HTTP, never imported as a Python package); it's what turns these raw facts 
 conversation and an LLM tool-calling surface.
 
 Gets its own real capabilities from `retrieval` (`POST /fetch`/`POST /fetch/page`, for the docs
-stage's real crawl and the docs stage's extra add-on action), `serialization_agent` (`POST
+stage's real crawl and the docs stage's extra add-on action, and `POST /schemas/find`/`POST
+/schemas/fetch`, for the platform's JSON Schema), `serialization_agent` (`POST
 /serialize`, for the serialization stage's concept labeling — its own separate service, not a
 bundled import), `psm_agent` (`POST /psm`, for the `psm` stage's own real generation-or-drift-check,
 routed automatically by platform — see [`ai/psm_agent`](../psm_agent)), `validator-agent` (`POST
 /validate/ecore`/`/validate/atl`/`/validate/acceleo`, for the `pim`/`atl`/`acceleo` stages' own
 real validation of their DSL output, and internally by `psm_agent` itself when generating a new
-metamodel), and `execution-agent` (`POST /execute/atl/pim`/`POST /execute/acceleo`, for the
+metamodel; `POST /validate/pipeline`, for the `generation` stage's check of its files), and `execution-agent` (`POST /execute/atl/pim`/`POST /execute/acceleo`, for the
 `generation` stage's own real ATL/Acceleo execution against a real PIM model instance — see
 [`ai/execution_agent`](../execution_agent)), and `journal` (`clients/journal_client.py`: keeps each run
 and its attempts, and publishes a completed run's platform, see [`ai/journal`](../journal)).
@@ -80,7 +81,7 @@ and its attempts, and publishes a completed run's platform, see [`ai/journal`](.
 main.py ──imports──> routes/
 routes/core.py ──imports──> runs.py, pipeline.py, publishing.py, stages/
 publishing.py ──imports──> runs.py, atl_source.py, clients.journal_client
-routes/docs.py ──imports──> runs.py, stages/docs/
+routes/docs.py ──imports──> runs.py, stages/docs/, clients.retrieval_client
 routes/psm.py ──imports──> runs.py, stages/psm/actions.py, clients.psm_agent_client
 routes/attempts.py ──imports──> clients.journal_client, runs.py
 runs.py ──imports──> pipeline.py                          (constructs/holds IntegrationRun instances)
@@ -93,6 +94,7 @@ stages/pim/, atl/, acceleo/ (agent.py)
 stages/psm/ (agent.py, actions.py) ──imports──> clients.psm_agent_client, stages/_validation.py
 stages/psm/, atl/, acceleo/ (actions.py) ──imports──> their agent client, stages/promotion.py   (what a promote records)
 stages/generation/ (agent.py) ──imports──> clients.execution_agent_client, atl_source.py
+stages/generation/ (checks.py) ──imports──> clients.validator_agent_client, clients.retrieval_client
 stages/docs/ (agent.py, actions.py) ──imports──> clients.retrieval_client
 stages/serialization/ (agent.py) ──imports──> clients.serialization_agent_client
 ```
@@ -127,7 +129,10 @@ stage_agents = {
 ### One folder per stage (`stages/<stage>/`)
 
 - **`stages/docs/agent.py`** and **`stages/serialization/agent.py`** are real agents: the former
-  calls `retrieval`'s actual `POST /fetch` via `clients/retrieval_client.py`; the latter calls the
+  calls `retrieval`'s actual `POST /fetch` via `clients/retrieval_client.py`. When the run has a
+  `schema_url`, it fetches that JSON Schema first, so a bad one fails before the crawl. It adds
+  the schema to the documentation as one more page only when `schema_in_docs` is true and the
+  schema is at most `SCHEMA_IN_DOCS_MAX_CHARS` long (set in the compose file); the latter calls the
   real, separate [`ai/serialization_agent`](../serialization_agent) service's `POST /serialize`
   via `clients/serialization_agent_client.py` — it cuts the docs into sections and labels each against
   the PIM concepts, keeping all of the text and calling no model; its own container since it makes its
@@ -166,7 +171,13 @@ stage_agents = {
   `context["atl_output"]`/`context["acceleo_output"]`/`context["psm_output"]`, no fallback for
   any of them — see the module's own docstring for why. Raises on a real execution failure
   instead of swallowing it: unlike `atl_stage`/`acceleo_stage`, this stage has no retry loop or
-  attempt-persistence of its own to protect.
+  attempt-persistence of its own to protect. `stages/generation/checks.py` then checks every
+  generated file with `validator-agent`'s `POST /validate/pipeline`, passing the run's schema
+  (`context["schema_url"]`, fetched here whether or not docs added it) when there is one. The
+  result is `validation` in `call_completed`'s data, with the schema's SHA-256, since the file at
+  a URL can change between runs. Failed checks do not fail the stage, and neither does a validator
+  that cannot be reached (that file gets a failed "could be checked" entry): a person reviews the
+  files either way.
 - **`stages/_validation.py`** — `persist_attempt()`, which `pim`/`psm`/`atl`/`acceleo` all share,
   and `raise_if_invalid()`, which only `pim`/`atl`/`acceleo` call unconditionally — `psm`'s own
   generation-mode failure deliberately stays a normal completed result instead (see
@@ -337,7 +348,9 @@ A brand-new crawl with different parameters (a different `hint`, excluding known
 narrower/wider crawl) also goes through the normal rerun mechanism, `POST /rerun/docs` (the
 `rerun_stage` tool's real target — see `ai/orchestrator/tools/pipeline_control.py`), which
 already accepts the docs stage's real structured overrides (`hint`, `exclude_urls`, `max_pages`,
-`max_depth`, `force_refresh`). That replaces the docs stage's whole output with a fresh crawl.
+`max_depth`, `force_refresh`, `schema_url`, `schema_in_docs`). That replaces the docs stage's
+whole output with a fresh crawl. `schema_url` stays in the run's context, so generation checks
+against the new schema too.
 
 ### The docs stage's extra action (`stages/docs/actions.py`)
 
@@ -471,7 +484,7 @@ The service starts at `http://localhost:8050`.
 | `POST /reset` | Replaces the current run with a fresh, blank one. `409` if busy. |
 | `POST /resume/{run_id}` | Makes a past run current again. `404` unknown run, `409` if busy. |
 | `POST /review/{stage_id}` | Records a review decision; approving starts the next stage, or, for a stage in `_REQUIRES_MANUAL_START`, advances without starting it (`{"status": "advanced_pending", ...}` — see [The manual-start pause](#the-manual-start-pause-psm-atl-acceleo)). `400` on stage mismatch or missing correction, `409` if busy. |
-| `POST /rerun/{stage_id}` | Reruns the current stage — also the real "Generate" trigger for a stage that's pending a manual start. `400` on stage mismatch, an unsupported stage, or an override key the current stage doesn't recognize; `409` if busy. Accepts each stage's own real structured overrides (`_STAGE_OVERRIDE_KEYS`): docs (`hint`, `exclude_urls`, `max_pages`, `max_depth`, `force_refresh`, `mock`), psm (`mock`). |
+| `POST /rerun/{stage_id}` | Reruns the current stage — also the real "Generate" trigger for a stage that's pending a manual start. `400` on stage mismatch, an unsupported stage, or an override key the current stage doesn't recognize; `409` if busy. Accepts each stage's own real structured overrides (`_STAGE_OVERRIDE_KEYS`): docs (`hint`, `exclude_urls`, `max_pages`, `max_depth`, `force_refresh`, `mock`, `schema_url`, `schema_in_docs`), psm (`mock`). |
 | `POST /constraint/{stage}` | Records a correction without rerunning — the `add_constraint` tool's real target. |
 | `POST /stage/run` | Runs the current stage with new context — the `run_stage` tool's real target. `409` if busy. |
 | `POST /model` | Changes the model for the rest of the run. |
@@ -481,6 +494,7 @@ The service starts at `http://localhost:8050`.
 | Endpoint | Notes |
 |---|---|
 | `POST /docs/extend` | Fetches one specific page for real and appends it to the docs stage's current pending output — the `add_page_to_docs` tool's real target. `400` if docs isn't the current pending stage, or if the fetch itself failed; `409` if busy. |
+| `POST /docs/schemas/find` | The JSON Schemas known for a platform, best first, from retrieval's `POST /schemas/find`: the `find_schema` tool's and the start form's target. Changes nothing, works with or without a run. `400` with retrieval's reason for a request it refuses; `502` when the catalog cannot be searched. |
 
 ### `routes/psm.py` — psm-stage-specific
 
@@ -584,6 +598,8 @@ real folder.
   (`stages/generation/agent.py`): it calls `execution_agent_client.execute_atl_from_pim()` then
   `execute_acceleo()` with the real context and PIM sample instance, joins more than one generated
   file by name, and raises a clear error when the given ATL source has no real output model name.
+  Also the check of the generated files (`stages/generation/checks.py`): with and without a schema,
+  a schema that cannot be fetched, and failed checks that still complete the stage.
 - **`tests/stages/test_mock_validated_stages.py`** — `pim`'s own real, fixed metamodel content +
   validation + persistence, `validator_agent_client` mocked. `psm`/`atl`/`acceleo` aren't part of
   this file: each is a real proxy to its own real service, not fixed content — see

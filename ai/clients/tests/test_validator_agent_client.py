@@ -212,3 +212,9 @@ def test_validate_pipeline_posts_the_file_and_its_name():
         timeout=validator_agent_client.VALIDATE_TIMEOUT,
     )
     assert response == result
+
+
+def test_validate_pipeline_sends_the_platform_schema_when_given():
+    with patch("validator_agent_client.httpx.post", return_value=_fake_httpx_response_raw({"valid": True, "checks": []})) as mock_post:
+        validator_agent_client.validate_pipeline("a: b\n", ".x.yml", '{"type":"object"}')
+    assert mock_post.call_args.kwargs["json"] == {"content": "a: b\n", "filename": ".x.yml", "platform_schema": '{"type":"object"}'}
