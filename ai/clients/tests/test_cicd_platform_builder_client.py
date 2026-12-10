@@ -329,3 +329,13 @@ def test_find_schemas_leaves_out_a_missing_documentation_url():
         cicd_platform_builder_client.find_schemas("TeamCity")
 
     assert mock_request.call_args.kwargs["json"] == {"platform_name": "TeamCity"}
+
+
+def test_start_pipeline_without_a_seed_url_sends_an_empty_one():
+    with patch("cicd_platform_builder_client.httpx.request", return_value=_fake_httpx_response_raw({"status": "started"})) as mock_request:
+        cicd_platform_builder_client.start_pipeline("GitLab CI", docs_options={"schema_url": "https://gitlab.com/schema.json", "crawl": False})
+
+    assert mock_request.call_args.kwargs["json"] == {
+        "platform_description": "GitLab CI", "seed_url": "", "model": None,
+        "schema_url": "https://gitlab.com/schema.json", "crawl": False,
+    }

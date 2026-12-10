@@ -60,7 +60,7 @@ _REQUIRES_MANUAL_START = {"psm", "atl", "acceleo"}
 # prompt constraints, while still running the real validator-agent call. A stage
 # absent from this mapping accepts none.
 _STAGE_OVERRIDE_KEYS: dict[str, set[str]] = {
-    "docs": {"seed_url", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs"},
+    "docs": {"seed_url", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
     "psm": {"mock"},
     "atl": {"mock"},
     "acceleo": {"mock"},

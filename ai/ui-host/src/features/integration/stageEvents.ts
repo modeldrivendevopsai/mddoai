@@ -40,5 +40,6 @@ export function originalDocsInput(
   if (typeof data.mock === "boolean") docsOptions.mock = data.mock
   if (typeof data.schema_url === "string") docsOptions.schema_url = data.schema_url
   if (typeof data.schema_in_docs === "boolean") docsOptions.schema_in_docs = data.schema_in_docs
+  if (typeof data.crawl === "boolean") docsOptions.crawl = data.crawl
   return { platformDescription: data.platform_description, seedUrl: data.seed_url, docsOptions }
 }

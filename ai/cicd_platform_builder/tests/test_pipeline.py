@@ -457,6 +457,18 @@ def test_docs_rerun_accepts_the_schema_choice_and_keeps_it_for_later_stages():
     assert o.last_context["schema_url"] == "https://schemas.example/woodpecker.json"
 
 
+def test_docs_rerun_accepts_turning_the_crawl_off():
+    o = pipeline.IntegrationRun()
+    o.last_context = {"platform_description": "Woodpecker CI", "schema_url": "https://schemas.example/woodpecker.json"}
+
+    docs = MagicMock(return_value="docs")
+    with patch.dict(pipeline.stages.stage_agents, {"docs": docs}):
+        o.rerun({"crawl": False})
+        o._last_thread.join(timeout=5)
+
+    assert docs.call_args.args[0]["crawl"] is False
+
+
 def test_review_approved_accumulates_outputs_through_generation():
     atl_result = _atl_generation_result(artifact=_MINIMAL_ATL_WITH_OUTPUT_MODEL_NAME)
     acceleo_result = _acceleo_generation_result(artifact="[module generate('gitlab')] ...")

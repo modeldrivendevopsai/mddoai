@@ -128,11 +128,14 @@ stage_agents = {
 
 ### One folder per stage (`stages/<stage>/`)
 
-- **`stages/docs/agent.py`** and **`stages/serialization/agent.py`** are real agents: the former
-  calls `retrieval`'s actual `POST /fetch` via `clients/retrieval_client.py`. When the run has a
-  `schema_url`, it fetches that JSON Schema first, so a bad one fails before the crawl. It adds
-  the schema to the documentation as one more page only when `schema_in_docs` is true and the
-  schema is at most `SCHEMA_IN_DOCS_MAX_CHARS` long (set in the compose file); the latter calls the
+- **`stages/docs/agent.py`** and **`stages/serialization/agent.py`** are real agents.
+- `stages/docs/agent.py` calls `retrieval`'s actual `POST /fetch` via `clients/retrieval_client.py`.
+  When the run has a `schema_url`, it fetches that JSON Schema first, so a bad one fails before the
+  crawl. It adds the schema to the documentation as one more page only when `schema_in_docs` is true
+  and the schema is at most `SCHEMA_IN_DOCS_MAX_CHARS` long (set in the compose file). With `crawl`
+  false it does not crawl, and the schema alone is the documentation. A schema over that limit then
+  fails the stage.
+- `stages/serialization/agent.py` calls the
   real, separate [`ai/serialization_agent`](../serialization_agent) service's `POST /serialize`
   via `clients/serialization_agent_client.py` — it cuts the docs into sections and labels each against
   the PIM concepts, keeping all of the text and calling no model; its own container since it makes its
@@ -204,7 +207,8 @@ prior two stages' output produced — this is just where the code for each one l
 next stage that grows its own extra tool (matching `docs`'s own `actions.py`) is a new sibling
 file, not a restructuring.
 
-- **`docs_stage(context)`** — reads `context["seed_url"]`. Calls
+- **`docs_stage(context)`** — reads `context["seed_url"]`, which a run with `crawl` false or `mock`
+  can do without. Calls
   `clients.retrieval_client.fetch_documentation()`, and raises if the crawl found essentially
   nothing useful (confidence below `_DOCS_MIN_CONFIDENCE`, or zero pages fetched successfully).
   Corrections fold into retrieval's own `hint` parameter directly. Short-circuits to canned
@@ -348,7 +352,7 @@ A brand-new crawl with different parameters (a different `hint`, excluding known
 narrower/wider crawl) also goes through the normal rerun mechanism, `POST /rerun/docs` (the
 `rerun_stage` tool's real target — see `ai/orchestrator/tools/pipeline_control.py`), which
 already accepts the docs stage's real structured overrides (`hint`, `exclude_urls`, `max_pages`,
-`max_depth`, `force_refresh`, `schema_url`, `schema_in_docs`). That replaces the docs stage's
+`max_depth`, `force_refresh`, `schema_url`, `schema_in_docs`, `crawl`). That replaces the docs stage's
 whole output with a fresh crawl. `schema_url` stays in the run's context, so generation checks
 against the new schema too.
 
@@ -484,7 +488,7 @@ The service starts at `http://localhost:8050`.
 | `POST /reset` | Replaces the current run with a fresh, blank one. `409` if busy. |
 | `POST /resume/{run_id}` | Makes a past run current again. `404` unknown run, `409` if busy. |
 | `POST /review/{stage_id}` | Records a review decision; approving starts the next stage, or, for a stage in `_REQUIRES_MANUAL_START`, advances without starting it (`{"status": "advanced_pending", ...}` — see [The manual-start pause](#the-manual-start-pause-psm-atl-acceleo)). `400` on stage mismatch or missing correction, `409` if busy. |
-| `POST /rerun/{stage_id}` | Reruns the current stage — also the real "Generate" trigger for a stage that's pending a manual start. `400` on stage mismatch, an unsupported stage, or an override key the current stage doesn't recognize; `409` if busy. Accepts each stage's own real structured overrides (`_STAGE_OVERRIDE_KEYS`): docs (`hint`, `exclude_urls`, `max_pages`, `max_depth`, `force_refresh`, `mock`, `schema_url`, `schema_in_docs`), psm (`mock`). |
+| `POST /rerun/{stage_id}` | Reruns the current stage — also the real "Generate" trigger for a stage that's pending a manual start. `400` on stage mismatch, an unsupported stage, or an override key the current stage doesn't recognize; `409` if busy. Accepts each stage's own real structured overrides (`_STAGE_OVERRIDE_KEYS`): docs (`hint`, `exclude_urls`, `max_pages`, `max_depth`, `force_refresh`, `mock`, `schema_url`, `schema_in_docs`, `crawl`), psm (`mock`). |
 | `POST /constraint/{stage}` | Records a correction without rerunning — the `add_constraint` tool's real target. |
 | `POST /stage/run` | Runs the current stage with new context — the `run_stage` tool's real target. `409` if busy. |
 | `POST /model` | Changes the model for the rest of the run. |

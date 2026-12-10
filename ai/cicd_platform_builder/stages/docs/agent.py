@@ -10,8 +10,10 @@ is spent. It becomes one more page of the output only when
 context["schema_in_docs"] is true and it is no longer than
 SCHEMA_IN_DOCS_MAX_CHARS: the schema is the platform's syntax reference in
 machine-readable form, but every page of the docs goes into later stages'
-prompts. Whether to add it is the run's choice, so runs with and without it can
-be compared. The generation stage checks against the schema either way.
+prompts. With context["crawl"] false there is no crawl and the schema alone is
+the output, under the same length limit. Which of these a run uses is its own
+choice, so the three can be compared. The generation stage checks against the
+schema either way.
 
 Not related to actions.py's extend_with_page() in this same folder, despite
 both wrapping retrieval_client calls: docs_stage() replaces the docs stage's
@@ -37,16 +39,16 @@ _STUB_DOCS = os.environ.get("ORCHESTRATOR_STUB_DOCS", "").strip().lower() in ("1
 # the floor below which that's treated as a hard failure, not a low-quality result
 # for a human to review, an engineering guess, not measured against a real corpus.
 _DOCS_MIN_CONFIDENCE = 0.15
-# The longest schema, as compact JSON characters, added to the documentation. A
-# longer one is used only by the generation stage's check.
+# The longest schema, as compact JSON characters, the documentation can hold. A
+# longer one is left out of crawled documentation, fails a run on the schema
+# alone, and is still used by the generation stage's check.
 _SCHEMA_IN_DOCS_MAX_CHARS = int(os.environ["SCHEMA_IN_DOCS_MAX_CHARS"])
 
 
 def docs_stage(context: dict) -> str:
-    """The docs stage's normal (non-tool-call) path: calls
-    retrieval_client.fetch_documentation with whatever context supplies,
-    formats the result as the stage's output string, and fails hard if the
-    crawl found essentially nothing. An explicit context["hint"] (from a
+    """The docs stage's normal (non-tool-call) path: crawls the documentation
+    from context["seed_url"] through retrieval, or, with context["crawl"]
+    false, uses the platform schema alone. An explicit context["hint"] (from a
     /rerun override) takes priority over the constraints-derived one.
     Short-circuits to canned output, skipping retrieval entirely, when
     either the process-wide ORCHESTRATOR_STUB_DOCS env var is set (see
@@ -56,12 +58,15 @@ def docs_stage(context: dict) -> str:
     dev that a permanent env var is too blunt, this is opt-in per run
     instead).
     """
-    seed_url = context.get("seed_url", "")
+    seed_url = context.get("seed_url") or ""
     if _STUB_DOCS or context.get("mock"):
         return (
-            f"[MOCKED] Skipped the real crawl of {seed_url}. "
+            f"[MOCKED] Skipped the real crawl of {seed_url or 'the documentation'}. "
             f"This is placeholder output for testing the pipeline's mechanics, not real documentation."
         )
+    schema_url = context.get("schema_url")
+    if context.get("crawl") is False:
+        return _schema_only(schema_url)
     if not seed_url:
         # A real, actionable failure instead of retrieval's own generic 422
         # for an empty/invalid URL: this stage has nothing to crawl without
@@ -71,14 +76,28 @@ def docs_stage(context: dict) -> str:
         # empty seed_url.
         raise ValueError(
             "The docs stage needs a seed_url (the platform's real documentation URL) to fetch "
-            "from — none was given. Start a real run with start_pipeline, or set mock=true to "
-            "skip the crawl entirely."
+            "from, and none was given. Start a real run with start_pipeline, set crawl=false to use "
+            "the platform schema alone, or set mock=true to skip the crawl entirely."
         )
-    schema_url = context.get("schema_url")
     schema = retrieval_client.fetch_schema(schema_url) if schema_url else None
+    summary, content = _crawl(seed_url, context)
+    if schema and context.get("schema_in_docs"):
+        if len(schema["content"]) > _SCHEMA_IN_DOCS_MAX_CHARS:
+            summary += (
+                f" Left out the platform schema from {schema['url']}: {len(schema['content'])} characters,"
+                f" over the {_SCHEMA_IN_DOCS_MAX_CHARS} allowed in the documentation."
+            )
+        else:
+            content += f"\n\n{_schema_page(schema)}"
+            summary += f" Added the platform schema from {schema['url']}."
+    return f"{summary}\n\n{content}"
+
+
+def _crawl(seed_url: str, context: dict) -> tuple[str, str]:
+    """The crawled pages as one text and a one-line summary, or an error when
+    the crawl found essentially nothing."""
     constraints = context.get("constraints", {}).get("docs", [])
     hint = context.get("hint") or (" ".join(constraints) if constraints else None)
-
     result = retrieval_client.fetch_documentation(
         seed_url,
         hint=hint,
@@ -95,16 +114,28 @@ def docs_stage(context: dict) -> str:
             f"(confidence {confidence:.2f}, {len(pages)} usable page(s))."
         )
     content = "\n\n".join(f"# {p['url']}\n{p['markdown']}" for p in pages)
-    summary = f"Fetched {len(pages)} page(s) from {seed_url}, confidence {confidence:.2f}."
-    if schema and context.get("schema_in_docs"):
-        if len(schema["content"]) > _SCHEMA_IN_DOCS_MAX_CHARS:
-            summary += (
-                f" Left out the platform schema from {schema['url']}: {len(schema['content'])} characters,"
-                f" over the {_SCHEMA_IN_DOCS_MAX_CHARS} allowed in the documentation."
-            )
-        else:
-            # A page of its own, like a fetched one. The JSON is on one line, so no
-            # line of it can start a heading or close the code fence.
-            content += f"\n\n# {schema['url']}\n```json\n{schema['content']}\n```"
-            summary += f" Added the platform schema from {schema['url']}."
-    return f"{summary}\n\n{content}"
+    return f"Fetched {len(pages)} page(s) from {seed_url}, confidence {confidence:.2f}.", content
+
+
+def _schema_only(schema_url: str | None) -> str:
+    """The output of a run with no crawl: the platform schema as the whole
+    documentation."""
+    if not schema_url:
+        raise ValueError(
+            "With crawl=false the documentation is the platform schema alone, and this run has "
+            "none. Set schema_url, or turn the crawl back on."
+        )
+    schema = retrieval_client.fetch_schema(schema_url)
+    if len(schema["content"]) > _SCHEMA_IN_DOCS_MAX_CHARS:
+        raise RuntimeError(
+            f"The platform schema from {schema['url']} is {len(schema['content'])} characters, over the "
+            f"{_SCHEMA_IN_DOCS_MAX_CHARS} allowed in the documentation, so it cannot be the documentation."
+        )
+    return f"Used only the platform schema from {schema['url']}, no crawl.\n\n{_schema_page(schema)}"
+
+
+def _schema_page(schema: dict) -> str:
+    """The schema as a page of the documentation, headed by its URL like a
+    fetched page. The JSON is on one line, so no line of it can start a
+    heading or close the code fence."""
+    return f"# {schema['url']}\n```json\n{schema['content']}\n```"

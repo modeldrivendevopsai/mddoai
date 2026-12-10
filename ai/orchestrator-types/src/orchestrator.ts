@@ -278,8 +278,10 @@ export interface RerunOverrides {
   mock?: boolean
   // The platform's JSON Schema. Generation checks every file against it, and
   // the docs stage adds it to the documentation only when schema_in_docs is true.
+  // crawl false skips the crawl: the schema alone is then the documentation.
   schema_url?: string
   schema_in_docs?: boolean
+  crawl?: boolean
 }
 
 // The generation stage's check of the files it generated: "validation" in its
@@ -322,8 +324,8 @@ export interface Provider {
   available: boolean
 }
 
-// Same shape as rerunStage's overrides, minus seed_url (that's a required,
-// separate param at start time, not an optional override) — ai/orchestrator's
+// Same shape as rerunStage's overrides, minus seed_url (a separate param at
+// start time, empty for a run on the schema alone) — ai/orchestrator's
 // docs stage takes these real retrieval parameters at start time too, not
 // only on a retry (see ai/orchestrator's main.py StartRequest).
 export type DocsOptions = Omit<RerunOverrides, "seed_url">

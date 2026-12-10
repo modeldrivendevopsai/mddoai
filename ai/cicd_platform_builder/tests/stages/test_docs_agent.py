@@ -11,6 +11,8 @@ Tests verify:
   3. It short-circuits to canned output without calling retrieval at all
      when ORCHESTRATOR_STUB_DOCS is set or the per-run context["mock"] flag
      is passed.
+  4. The platform schema: fetched before the crawl, added as a page when
+     asked and short enough, and the whole output when the crawl is off.
 """
 from unittest.mock import patch
 
@@ -158,3 +160,39 @@ def test_docs_stage_mock_fetches_no_schema():
         docs_stage.docs_stage({"seed_url": "https://example.com/docs", "schema_url": "https://schemas.example/ci.json", "mock": True})
 
     fetch_schema.assert_not_called()
+
+
+def test_docs_stage_without_the_crawl_uses_the_schema_alone():
+    for seed_url in ("", "https://example.com/docs"):
+        result, crawl, fetch_schema = _docs_with_schema({"crawl": False, "seed_url": seed_url})
+
+        crawl.assert_not_called()
+        fetch_schema.assert_called_once_with("https://schemas.example/ci.json")
+        assert result == (
+            "Used only the platform schema from https://schemas.example/ci.json, no crawl.\n\n"
+            '# https://schemas.example/ci.json\n```json\n{"type":"object"}\n```'
+        )
+
+
+def test_docs_stage_without_the_crawl_needs_a_schema():
+    with patch.object(retrieval_client, "fetch_documentation") as crawl, \
+         patch.object(retrieval_client, "fetch_schema") as fetch_schema:
+        with pytest.raises(ValueError, match="crawl=false the documentation is the platform schema alone"):
+            docs_stage.docs_stage({"seed_url": "https://example.com/docs", "crawl": False})
+
+    crawl.assert_not_called()
+    fetch_schema.assert_not_called()
+
+
+def test_docs_stage_without_the_crawl_fails_on_a_schema_over_the_limit():
+    too_long = {"url": "https://schemas.example/ci.json", "content": "x" * (docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1)}
+    with pytest.raises(RuntimeError, match="cannot be the documentation"):
+        _docs_with_schema({"crawl": False}, too_long)
+
+
+def test_docs_stage_mock_without_a_seed_url_still_returns_canned_output():
+    with patch.object(retrieval_client, "fetch_schema") as fetch_schema:
+        result = docs_stage.docs_stage({"crawl": False, "schema_url": "https://schemas.example/ci.json", "mock": True})
+
+    fetch_schema.assert_not_called()
+    assert result.startswith("[MOCKED] Skipped the real crawl of the documentation.")

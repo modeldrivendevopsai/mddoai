@@ -70,9 +70,9 @@ class StageInfo:
 # this dict does, alongside pipeline.STAGES and stage_agents below.
 STAGE_DETAILS: dict[str, StageInfo] = {
     "docs": StageInfo(
-        description="fetches the platform's real documentation (a real call to retrieval), and its JSON Schema when the run has one and adds it.",
-        input="a seed URL for the platform's own documentation, and optionally the URL of the platform's JSON Schema",
-        output="the crawled documentation, as raw markdown, with the platform's JSON Schema as one more page when the run adds it",
+        description="fetches the platform's real documentation (a real call to retrieval), its JSON Schema, or both, as the run asks.",
+        input="a seed URL for the platform's own documentation, the URL of the platform's JSON Schema, or both",
+        output="the crawled documentation as raw markdown, the platform's JSON Schema, or both",
         real=True,
     ),
     "serialization": StageInfo(

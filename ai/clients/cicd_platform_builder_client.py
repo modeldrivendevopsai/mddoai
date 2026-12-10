@@ -78,7 +78,7 @@ def list_runs() -> list[dict]:
 
 def start_pipeline(
     platform_description: str,
-    seed_url: str,
+    seed_url: str = "",
     model: str | None = None,
     docs_options: dict | None = None,
 ) -> dict:

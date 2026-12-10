@@ -17,7 +17,7 @@ a real race, not just a relocation.
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from clients.agent_service_errors import AgentServiceError
 from cicd_platform_builder import pipeline, runs, stages
@@ -30,7 +30,8 @@ _BUSY_DETAIL = "A stage is still running, try again shortly."
 
 class StartRequest(BaseModel):
     platform_description: str
-    seed_url: str
+    # Not needed when crawl is false: the documentation is then the schema alone.
+    seed_url: str = ""
     model: str | None = None
     hint: str | None = None
     exclude_urls: list[str] | None = None
@@ -40,6 +41,13 @@ class StartRequest(BaseModel):
     mock: bool | None = None
     schema_url: str | None = None
     schema_in_docs: bool | None = None
+    crawl: bool | None = None
+
+    @model_validator(mode="after")
+    def _needs_something_to_document(self):
+        if not self.seed_url and self.crawl is not False and not self.mock:
+            raise ValueError("seed_url is needed unless crawl is false (a run on the schema alone) or mock is true.")
+        return self
 
 
 class ReviewRequest(BaseModel):
@@ -57,7 +65,8 @@ class RerunOverrides(BaseModel):
     each stage's own agent reads it from context, this model just carries it.
     `schema_url` is the platform's JSON Schema: the generation stage checks its
     output against it, and docs adds it to the documentation only when
-    `schema_in_docs` is true and it is short enough."""
+    `schema_in_docs` is true and it is short enough. `crawl` false makes that
+    schema the whole documentation, with no crawl."""
 
     seed_url: str | None = None
     hint: str | None = None
@@ -68,6 +77,7 @@ class RerunOverrides(BaseModel):
     mock: bool | None = None
     schema_url: str | None = None
     schema_in_docs: bool | None = None
+    crawl: bool | None = None
 
 
 class RerunRequest(BaseModel):
@@ -187,7 +197,7 @@ def start_endpoint(request: StartRequest):
     if runs.current().busy:
         raise HTTPException(status_code=409, detail=_BUSY_DETAIL)
     docs_options = request.model_dump(
-        include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs"},
+        include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
         exclude_none=True,
     )
     try:

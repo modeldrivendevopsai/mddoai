@@ -118,6 +118,38 @@ def test_rerun_stage_tool_forwards_the_schema_choice():
     mock_rerun.assert_called_once_with("docs", {"schema_url": "https://gitlab.com/schema.json", "schema_in_docs": True})
 
 
+def test_start_pipeline_tool_starts_a_run_on_the_schema_alone_without_a_seed_url():
+    start_tool = next(t for t in tools.get_tools() if t.name == "start_pipeline")
+    assert start_tool.parameters["required"] == ["platform_description"]
+    with patch.object(
+        cicd_platform_builder_client, "start_pipeline", return_value={"status": "started", "stage": "docs"},
+    ) as mock_start:
+        start_tool.impl(platform_description="GitLab CI", schema_url="https://gitlab.com/schema.json", crawl=False)
+
+    mock_start.assert_called_once_with(
+        "GitLab CI", "", None, {"schema_url": "https://gitlab.com/schema.json", "crawl": False},
+    )
+
+
+def test_rerun_stage_tool_forwards_turning_the_crawl_off():
+    rerun_tool = next(t for t in tools.get_tools() if t.name == "rerun_stage")
+    with patch.object(cicd_platform_builder_client, "get_status", return_value={"current_stage": "docs"}):
+        with patch.object(cicd_platform_builder_client, "rerun_stage", return_value={"status": "started", "stage": "docs"}) as mock_rerun:
+            rerun_tool.impl(crawl=False)
+
+    mock_rerun.assert_called_once_with("docs", {"crawl": False})
+
+
+def test_rerun_stage_tool_can_switch_a_run_on_the_schema_alone_back_to_a_crawl():
+    rerun_tool = next(t for t in tools.get_tools() if t.name == "rerun_stage")
+    assert "seed_url" in rerun_tool.parameters["properties"]
+    with patch.object(cicd_platform_builder_client, "get_status", return_value={"current_stage": "docs"}):
+        with patch.object(cicd_platform_builder_client, "rerun_stage", return_value={"status": "started", "stage": "docs"}) as mock_rerun:
+            rerun_tool.impl(crawl=True, seed_url="https://docs.gitlab.com/ci/")
+
+    mock_rerun.assert_called_once_with("docs", {"crawl": True, "seed_url": "https://docs.gitlab.com/ci/"})
+
+
 def test_start_pipeline_tool_omits_docs_overrides_when_none_given():
     start_tool = next(t for t in tools.get_tools() if t.name == "start_pipeline")
     with patch.object(

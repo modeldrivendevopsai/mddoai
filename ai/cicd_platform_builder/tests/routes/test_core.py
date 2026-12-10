@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from cicd_platform_builder import pipeline, runs
 from cicd_platform_builder.routes.core import (
@@ -67,6 +68,23 @@ def test_start_endpoint_passes_the_schema_choice_to_the_run():
             schema_url="https://schemas.example/woodpecker.json", schema_in_docs=False,
         ))
     assert start.call_args.args[3] == {"schema_url": "https://schemas.example/woodpecker.json", "schema_in_docs": False}
+
+
+def test_start_endpoint_needs_no_documentation_url_for_a_run_on_the_schema_alone():
+    runs._default = pipeline.IntegrationRun()
+    with patch.object(runs, "start_pipeline", return_value={"status": "started"}) as start:
+        start_endpoint(StartRequest(
+            platform_description="Woodpecker CI", schema_url="https://schemas.example/woodpecker.json", crawl=False,
+        ))
+    assert start.call_args.args[1] == ""
+    assert start.call_args.args[3] == {"schema_url": "https://schemas.example/woodpecker.json", "crawl": False}
+
+
+def test_start_request_needs_a_documentation_url_unless_the_run_is_on_the_schema_alone_or_mock():
+    with pytest.raises(ValidationError, match="seed_url is needed"):
+        StartRequest(platform_description="Woodpecker CI")
+    StartRequest(platform_description="Woodpecker CI", crawl=False, schema_url="https://schemas.example/woodpecker.json")
+    StartRequest(platform_description="Woodpecker CI", mock=True)
 
 
 def test_review_endpoint_maps_a_racing_busyerror_to_409():
