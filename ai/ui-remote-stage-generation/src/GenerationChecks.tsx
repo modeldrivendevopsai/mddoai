@@ -8,7 +8,7 @@ function validationOf(latestResult: OrchestratorEvent | null): GenerationValidat
 }
 
 // Each generated file's checklist, named when there is more than one file, and
-// why the run's schema was not used when it could not be.
+// why no schema was used when one could not be fetched or looked up.
 export function GenerationChecks({ latestResult }: { latestResult: OrchestratorEvent | null }) {
   const validation = validationOf(latestResult)
   if (!validation) return null

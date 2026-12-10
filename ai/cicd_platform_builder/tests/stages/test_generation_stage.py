@@ -27,6 +27,9 @@ Tests verify:
      real generated file, and the joined primary artifact to disk.
   6. A real execution failure persists a real failure record before
      re-raising, rather than leaving no trace of what actually happened.
+  7. Every generated file is checked, against the run's schema or, for a run
+     with none that is not a mock run, the best match found for its platform
+     that can be fetched.
 """
 import hashlib
 import json
@@ -296,7 +299,7 @@ def _generate(monkeypatch, context: dict, files=None):
     return gen_stage({"atl_output": _ATL_SOURCE, "acceleo_output": "[module x]", "psm_output": "<ecore/>", **context})
 
 
-def test_gen_stage_checks_every_generated_file_without_a_schema_by_default(monkeypatch, _pipeline_checks):
+def test_gen_stage_checks_every_generated_file_without_a_schema_when_the_run_has_no_platform(monkeypatch, _pipeline_checks):
     _, extra = _generate(monkeypatch, {}, files={"a.yml": "a: 1\n", "b.yml": "b: 2\n"})
 
     assert _pipeline_checks == [("a.yml", None), ("b.yml", None)]
@@ -379,3 +382,105 @@ def test_gen_stage_says_when_retrieval_did_not_answer(monkeypatch, _pipeline_che
     _, extra = _generate(monkeypatch, {"schema_url": "https://schemas.example/ci.json"})
 
     assert "did not answer" in extra["validation"]["schema_problem"]
+
+
+# --- A run with no schema of its own --------------------------------------------
+
+def _found(urls):
+    return [{"name": "CI", "description": "", "url": url, "source": "schemastore"} for url in urls]
+
+
+def _fetch_all_but(*refused):
+    def fetch(url):
+        if url in refused:
+            raise AgentServiceError(422, f"{url} answered 404.")
+        return {"url": url, "content": '{"type":"object"}'}
+    return fetch
+
+
+def test_gen_stage_checks_a_run_without_a_schema_against_the_best_one_found_for_its_platform(monkeypatch, _pipeline_checks):
+    asked = []
+    monkeypatch.setattr(retrieval_client, "find_schemas", lambda *a: asked.append(a) or _found(["https://schemas.example/best.json", "https://schemas.example/next.json"]))
+    monkeypatch.setattr(retrieval_client, "fetch_schema", _fetch_all_but())
+
+    _, extra = _generate(monkeypatch, {"platform_description": "GitLab CI", "seed_url": "https://docs.gitlab.com/ci/"})
+
+    assert asked == [("GitLab CI", "https://docs.gitlab.com/ci/")]
+    assert _pipeline_checks == [(".gitlab-ci.yml", '{"type":"object"}')]
+    assert extra["validation"]["schema_url"] == "https://schemas.example/best.json"
+    assert extra["validation"]["schema_problem"] is None
+
+
+def test_gen_stage_checks_against_the_next_match_when_the_best_cannot_be_fetched(monkeypatch, _pipeline_checks):
+    monkeypatch.setattr(retrieval_client, "find_schemas", lambda *a: _found(["https://schemas.example/gone.json", "https://schemas.example/copy.json"]))
+    monkeypatch.setattr(retrieval_client, "fetch_schema", _fetch_all_but("https://schemas.example/gone.json"))
+
+    _, extra = _generate(monkeypatch, {"platform_description": "GitLab CI"})
+
+    assert _pipeline_checks == [(".gitlab-ci.yml", '{"type":"object"}')]
+    assert extra["validation"]["schema_url"] == "https://schemas.example/copy.json"
+    assert extra["validation"]["schema_problem"] is None
+
+
+def test_gen_stage_says_why_when_no_match_found_can_be_fetched(monkeypatch, _pipeline_checks):
+    urls = ["https://schemas.example/gone.json", "https://schemas.example/also-gone.json"]
+    monkeypatch.setattr(retrieval_client, "find_schemas", lambda *a: _found(urls))
+    monkeypatch.setattr(retrieval_client, "fetch_schema", _fetch_all_but(*urls))
+
+    _, extra = _generate(monkeypatch, {"platform_description": "GitLab CI"})
+
+    assert _pipeline_checks == [(".gitlab-ci.yml", None)]
+    assert extra["validation"]["schema_url"] == "https://schemas.example/gone.json"
+    assert extra["validation"]["schema_sha256"] is None
+    assert extra["validation"]["schema_problem"] == "The schema could not be used: https://schemas.example/gone.json answered 404."
+
+
+def test_gen_stage_looks_nothing_up_for_a_run_with_its_own_schema(monkeypatch):
+    def find(*args):
+        raise AssertionError("looked up a schema the run already has")
+
+    monkeypatch.setattr(retrieval_client, "find_schemas", find)
+    monkeypatch.setattr(retrieval_client, "fetch_schema", _fetch_all_but())
+
+    _, extra = _generate(monkeypatch, {"platform_description": "GitLab CI", "schema_url": "https://schemas.example/ci.json"})
+
+    assert extra["validation"]["schema_url"] == "https://schemas.example/ci.json"
+
+
+def test_gen_stage_looks_nothing_up_for_a_mock_run(monkeypatch, _pipeline_checks):
+    def find(*args):
+        raise AssertionError("a mock run made a lookup")
+
+    monkeypatch.setattr(retrieval_client, "find_schemas", find)
+
+    _, extra = _generate(monkeypatch, {"platform_description": "GitLab CI", "mock": True})
+
+    assert _pipeline_checks == [(".gitlab-ci.yml", None)]
+    assert extra["validation"]["schema_url"] is None
+
+
+def test_gen_stage_checks_without_a_schema_when_none_is_found_for_its_platform(monkeypatch, _pipeline_checks):
+    monkeypatch.setattr(retrieval_client, "find_schemas", lambda *a: [])
+
+    _, extra = _generate(monkeypatch, {"platform_description": "Jenkins"})
+
+    assert _pipeline_checks == [(".gitlab-ci.yml", None)]
+    assert extra["validation"]["schema_url"] is None
+    assert extra["validation"]["schema_problem"] is None
+
+
+@pytest.mark.parametrize("failure, reason", [
+    (AgentServiceError(502, "the model did not answer."), "the model did not answer."),
+    (httpx.ConnectError("refused"), "the lookup failed (ConnectError)."),
+])
+def test_gen_stage_says_why_no_schema_could_be_looked_up(monkeypatch, _pipeline_checks, failure, reason):
+    def find(*args):
+        raise failure
+
+    monkeypatch.setattr(retrieval_client, "find_schemas", find)
+
+    _, extra = _generate(monkeypatch, {"platform_description": "GitLab CI"})
+
+    assert _pipeline_checks == [(".gitlab-ci.yml", None)]
+    assert extra["validation"]["valid"] is True
+    assert extra["validation"]["schema_problem"] == f"No schema could be looked up for the platform: {reason}"

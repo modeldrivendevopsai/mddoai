@@ -132,8 +132,9 @@ stage. The docs-specific one is scoped to `stages: [docs]`, wrapping `cicd_platf
   `POST /start` has always accepted, assembled from the tool's own flat arguments by
   `tools/pipeline_control.py`'s `_start_pipeline_tool` wrapper, the same pattern
   `_rerun_stage_tool` uses. `schema_url` is the platform's JSON Schema: generation checks every
-  file against it. Docs adds it to the documentation only when `schema_in_docs` is true and the
-  schema is short enough. With `crawl` false there is no crawl: the schema alone is the
+  file against it, or, without one, against the best one it finds for the platform. Docs adds it
+  to the documentation only when `schema_in_docs` is true, cut down to fit when it is too
+  long. With `crawl` false there is no crawl: the schema alone is the
   documentation, and `seed_url` is not needed.
 - **`find_schema(platform_name, documentation_url=None)`** (`tools/docs.py`, any stage): the JSON
   Schemas known for a platform, best first, the platform's own before SchemaStore's, for

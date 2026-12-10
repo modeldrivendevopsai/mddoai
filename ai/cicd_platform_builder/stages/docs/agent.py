@@ -7,11 +7,11 @@ nothing about IntegrationRun.
 When the run has a platform schema (context["schema_url"]), it is fetched before
 the crawl, so a schema that cannot be used fails the stage before a long crawl
 is spent. It becomes one more page of the output only when
-context["schema_in_docs"] is true and it is no longer than
-SCHEMA_IN_DOCS_MAX_CHARS: the schema is the platform's syntax reference in
-machine-readable form, but every page of the docs goes into later stages'
-prompts. With context["crawl"] false there is no crawl and the schema alone is
-the output, under the same length limit. Which of these a run uses is its own
+context["schema_in_docs"] is true: the schema is the platform's syntax reference
+in machine-readable form, but every page of the docs goes into later stages'
+prompts, so a schema over SCHEMA_IN_DOCS_MAX_CHARS loses its largest parts to
+fit. With context["crawl"] false there is no crawl and the schema
+alone is the output, under the same length limit. Which of these a run uses is its own
 choice, so the three can be compared. The generation stage checks against the
 schema either way.
 
@@ -25,6 +25,7 @@ actions.py's own module docstring for the real reasoning behind that split.
 import os
 
 from clients import retrieval_client
+from cicd_platform_builder.stages.docs.schema_fit import fit_schema
 
 # Opt-in only (unset by default, so a real `docker compose up` still runs the
 # real crawl): when set, docs_stage() skips retrieval entirely and returns
@@ -40,8 +41,9 @@ _STUB_DOCS = os.environ.get("ORCHESTRATOR_STUB_DOCS", "").strip().lower() in ("1
 # for a human to review, an engineering guess, not measured against a real corpus.
 _DOCS_MIN_CONFIDENCE = 0.15
 # The longest schema, as compact JSON characters, the documentation can hold. A
-# longer one is left out of crawled documentation, fails a run on the schema
-# alone, and is still used by the generation stage's check.
+# longer one loses its largest parts to fit. One that still does not fit is left
+# out of crawled documentation and fails a run on the schema alone. The
+# generation stage checks against the whole schema either way.
 _SCHEMA_IN_DOCS_MAX_CHARS = int(os.environ["SCHEMA_IN_DOCS_MAX_CHARS"])
 
 
@@ -82,14 +84,13 @@ def docs_stage(context: dict) -> str:
     schema = retrieval_client.fetch_schema(schema_url) if schema_url else None
     summary, content = _crawl(seed_url, context)
     if schema and context.get("schema_in_docs"):
-        if len(schema["content"]) > _SCHEMA_IN_DOCS_MAX_CHARS:
-            summary += (
-                f" Left out the platform schema from {schema['url']}: {len(schema['content'])} characters,"
-                f" over the {_SCHEMA_IN_DOCS_MAX_CHARS} allowed in the documentation."
-            )
+        fitted = fit_schema(schema["content"], _SCHEMA_IN_DOCS_MAX_CHARS)
+        if fitted is None:
+            summary += f" Left out the platform schema from {schema['url']}: {_too_long(schema)}."
         else:
-            content += f"\n\n{_schema_page(schema)}"
-            summary += f" Added the platform schema from {schema['url']}."
+            page, left_out = fitted
+            content += f"\n\n{_schema_page(schema['url'], page)}"
+            summary += f" Added the platform schema from {schema['url']}{_without(left_out)}."
     return f"{summary}\n\n{content}"
 
 
@@ -126,16 +127,30 @@ def _schema_only(schema_url: str | None) -> str:
             "none. Set schema_url, or turn the crawl back on."
         )
     schema = retrieval_client.fetch_schema(schema_url)
-    if len(schema["content"]) > _SCHEMA_IN_DOCS_MAX_CHARS:
+    fitted = fit_schema(schema["content"], _SCHEMA_IN_DOCS_MAX_CHARS)
+    if fitted is None:
         raise RuntimeError(
-            f"The platform schema from {schema['url']} is {len(schema['content'])} characters, over the "
-            f"{_SCHEMA_IN_DOCS_MAX_CHARS} allowed in the documentation, so it cannot be the documentation."
+            f"The platform schema from {schema['url']} cannot be the documentation: {_too_long(schema)}."
         )
-    return f"Used only the platform schema from {schema['url']}, no crawl.\n\n{_schema_page(schema)}"
+    page, left_out = fitted
+    summary = f"Used only the platform schema from {schema['url']}{_without(left_out)}, no crawl."
+    return f"{summary}\n\n{_schema_page(schema['url'], page)}"
 
 
-def _schema_page(schema: dict) -> str:
+def _too_long(schema: dict) -> str:
+    return (
+        f"{len(schema['content'])} characters, over the {_SCHEMA_IN_DOCS_MAX_CHARS} allowed in the "
+        f"documentation, and it cannot be cut down to fit"
+    )
+
+
+def _without(left_out: list[str]) -> str:
+    """The parts fit_schema() left out, as the end of a summary sentence."""
+    return f" without {', '.join(left_out)}, to fit the documentation" if left_out else ""
+
+
+def _schema_page(url: str, content: str) -> str:
     """The schema as a page of the documentation, headed by its URL like a
     fetched page. The JSON is on one line, so no line of it can start a
     heading or close the code fence."""
-    return f"# {schema['url']}\n```json\n{schema['content']}\n```"
+    return f"# {url}\n```json\n{content}\n```"

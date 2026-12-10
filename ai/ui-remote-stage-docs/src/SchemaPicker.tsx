@@ -9,7 +9,7 @@ const OTHER = "other"
 
 // How the schema was chosen. A new lookup answer replaces only an automatic
 // choice, or a picked match it no longer lists.
-type Choice = "auto" | "picked" | "none" | "other"
+type Choice = "auto" | "picked" | "other"
 
 // Where a candidate is hosted: SchemaStore, or the host of its URL, which says
 // whether the platform itself publishes it.
@@ -22,16 +22,17 @@ function hostOf(candidate: SchemaCandidate): string {
   }
 }
 
+// The matches, or an empty entry when there are none. There is no entry that
+// turns the schema check off: generation checks against a schema whenever the
+// platform has one.
 function schemaOptions(candidates: SchemaCandidate[] | null) {
-  return [
-    ...(candidates ?? []).map((c) => ({
-      value: c.url,
-      label: `${c.name} · ${hostOf(c)}`,
-      title: [c.description, c.url].filter(Boolean).join("\n"),
-    })),
-    { value: "", label: "No schema" },
-    { value: OTHER, label: "Other URL…" },
-  ]
+  const found = (candidates ?? []).map((c) => ({
+    value: c.url,
+    label: `${c.name} · ${hostOf(c)}`,
+    title: [c.description, c.url].filter(Boolean).join("\n"),
+  }))
+  const none = { value: "", label: candidates ? "None found" : "None" }
+  return [...(found.length ? found : [none]), { value: OTHER, label: "Other URL…" }]
 }
 
 interface SchemaPickerProps {
@@ -44,8 +45,8 @@ interface SchemaPickerProps {
 }
 
 // The run's platform JSON Schema, looked up from the platform name as soon as
-// one is typed, best match chosen. The list offers the other matches, no
-// schema, or a URL of one's own.
+// one is typed, best match chosen. The list offers the other matches or a URL
+// of one's own.
 export function SchemaPicker(props: SchemaPickerProps) {
   const { platformName, schemaUrl, onSchemaUrlChange, onSearchingChange } = props
   const { candidates, searching, error, retry } = useSchemaLookup(platformName, props.documentationUrl, props.onFind)
@@ -58,7 +59,7 @@ export function SchemaPicker(props: SchemaPickerProps) {
   // A new answer, a failed lookup or a cleared name changes the schema here; a
   // person's own choice is made in choose(). Deliberately not run on every choice.
   useEffect(() => {
-    const keeps = choice === "none" || choice === "other"
+    const keeps = choice === "other"
     if (!platformName.trim() || (error && !keeps)) {
       setChoice("auto")
       onSchemaUrlChange("")
@@ -69,7 +70,7 @@ export function SchemaPicker(props: SchemaPickerProps) {
   }, [candidates, error, platformName])
 
   const choose = (value: string) => {
-    setChoice(value === OTHER ? "other" : value === "" ? "none" : "picked")
+    setChoice(value === OTHER ? "other" : value === "" ? "auto" : "picked")
     onSchemaUrlChange(value === OTHER ? "" : value)
   }
 

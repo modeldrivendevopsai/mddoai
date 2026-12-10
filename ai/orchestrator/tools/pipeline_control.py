@@ -182,9 +182,10 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                     "schema_url": {
                         "type": "string",
                         "description": (
-                            "Docs stage only: the URL of the platform's JSON Schema, usually one find_schema returned. The "
-                            "generation stage checks its output against it, and the docs stage adds it "
-                            "to the documentation only when schema_in_docs is true."
+                            "Docs stage only: the URL of the platform's JSON Schema, usually one find_schema "
+                            "returned. The generation stage checks its output against it (without one, against "
+                            "the best one it finds for the platform), and the docs stage adds it to the "
+                            "documentation only when schema_in_docs is true."
                         ),
                     },
                     "schema_in_docs": {
@@ -193,7 +194,8 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                             "Docs stage only: whether the docs stage adds the schema at schema_url to the documentation "
                             "the later stages read. Defaults to false, which keeps the schema for the "
                             "generation stage's check only. Set it only when the human asks for the schema "
-                            "in the documentation. A schema too long for the documentation is left out anyway."
+                            "in the documentation. A schema too long for the documentation loses its largest "
+                            "parts to fit, or is left out if it still does not."
                         ),
                     },
                     "crawl": {
@@ -202,7 +204,7 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                             "Docs stage only: false skips the crawl and makes the schema at schema_url the "
                             "whole documentation; true crawls again, which needs a seed_url. Omit it to keep "
                             "the run's current choice. Set it only when the human asks. A schema too long "
-                            "for the documentation fails the stage."
+                            "for the documentation is cut down to fit, and fails the stage if it cannot be."
                         ),
                     },
                 },
@@ -314,8 +316,9 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                         "type": "string",
                         "description": (
                             "The URL of the platform's JSON Schema, usually one find_schema returned. The "
-                            "generation stage checks its output against it, and the docs stage adds it "
-                            "to the documentation only when schema_in_docs is true."
+                            "generation stage checks its output against it (without one, against the best one "
+                            "it finds for the platform), and the docs stage adds it to the documentation only "
+                            "when schema_in_docs is true."
                         ),
                     },
                     "schema_in_docs": {
@@ -324,7 +327,8 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                             "Whether the docs stage adds the schema at schema_url to the documentation "
                             "the later stages read. Defaults to false, which keeps the schema for the "
                             "generation stage's check only. Set it only when the human asks for the schema "
-                            "in the documentation. A schema too long for the documentation is left out anyway."
+                            "in the documentation. A schema too long for the documentation loses its largest "
+                            "parts to fit, or is left out if it still does not."
                         ),
                     },
                     "crawl": {
@@ -332,7 +336,8 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                         "description": (
                             "False skips the crawl and makes the schema at schema_url the whole documentation; "
                             "then seed_url is not needed. Defaults to true. Set it only when the human asks "
-                            "for a run on the schema alone. A schema too long for the documentation fails the stage."
+                            "for a run on the schema alone. A schema too long for the documentation is cut "
+                            "down to fit, and fails the stage if it cannot be."
                         ),
                     },
                 },

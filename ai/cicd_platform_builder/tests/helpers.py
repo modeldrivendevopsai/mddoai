@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from clients import execution_agent_client, validator_agent_client
+from clients import execution_agent_client, retrieval_client, validator_agent_client
 from cicd_platform_builder import pipeline
 from cicd_platform_builder.stages.generation import agent as generation_agent
 
@@ -63,7 +63,8 @@ def _mocked_generation_execution(
     - matching unittest.mock.patch's own kwarg shape directly, so a caller
     that needs side_effect=RuntimeError(...) or a custom blocking function
     doesn't need a second, bespoke helper. validator-agent's pipeline check,
-    the stage's other boundary, answers that every generated file passes."""
+    the stage's other boundary, answers that every generated file passes, and
+    retrieval finds no schema for a run without one."""
     execute_atl_kwargs = execute_atl_kwargs or {"return_value": "<gitlabMM:Pipeline/>"}
     execute_acceleo_kwargs = execute_acceleo_kwargs or {"return_value": {".gitlab-ci.yml": "stages: []\n"}}
     with tempfile.TemporaryDirectory() as tmp:
@@ -74,6 +75,7 @@ def _mocked_generation_execution(
             patch.object(execution_agent_client, "execute_atl_from_pim", **execute_atl_kwargs) as mock_execute_atl,
             patch.object(execution_agent_client, "execute_acceleo", **execute_acceleo_kwargs) as mock_execute_acceleo,
             patch.object(validator_agent_client, "validate_pipeline", return_value=PASSING_PIPELINE_CHECKS),
+            patch.object(retrieval_client, "find_schemas", return_value=[]),
         ):
             yield mock_execute_atl, mock_execute_acceleo
 

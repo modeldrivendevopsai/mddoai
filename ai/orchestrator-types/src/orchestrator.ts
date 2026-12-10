@@ -288,9 +288,10 @@ export interface RerunOverrides {
 // call_completed data. Each file's checks are validator-agent's checklist.
 export interface GenerationValidation {
   valid: boolean
+  // The schema checked against: the run's own, or the one found for its platform.
   schema_url: string | null
   schema_sha256: string | null
-  // Why the run's schema could not be used, when it could not.
+  // Why no schema could be used, when one could not be fetched or looked up.
   schema_problem: string | null
   files: Record<string, { valid: boolean; checks: PipelineCheck[] }>
 }

@@ -12,8 +12,10 @@ Tests verify:
      when ORCHESTRATOR_STUB_DOCS is set or the per-run context["mock"] flag
      is passed.
   4. The platform schema: fetched before the crawl, added as a page when
-     asked and short enough, and the whole output when the crawl is off.
+     asked (cut down to fit when too long), and the whole output when the
+     crawl is off.
 """
+import json
 from unittest.mock import patch
 
 import pytest
@@ -137,9 +139,29 @@ def test_docs_stage_leaves_the_schema_out_unless_asked_but_still_checks_it_can_b
         assert "schema" not in result
 
 
-def test_docs_stage_leaves_out_a_schema_over_the_limit_and_says_so():
-    too_long = {"url": "https://schemas.example/ci.json", "content": "x" * (docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1)}
-    result, _, _ = _docs_with_schema({"schema_in_docs": True}, too_long)
+def _schema_of_length(length: int, definitions: dict | None = None) -> dict:
+    """A schema whose compact JSON is `length` characters long, padded in a
+    description no cut can remove, plus `definitions` when given."""
+    head = '{"description":"'
+    tail = '"' + (f',"definitions":{json.dumps(definitions, separators=(",", ":"))}' if definitions else "") + "}"
+    return {"url": "https://schemas.example/ci.json", "content": head + "x" * (length - len(head) - len(tail)) + tail}
+
+
+# A part about as long as the limit, so leaving it out is what makes the schema fit.
+_BIG_PART = {"enum": ["y" * docs_stage._SCHEMA_IN_DOCS_MAX_CHARS]}
+
+
+def test_docs_stage_cuts_a_schema_over_the_limit_down_to_fit_and_says_what_it_left_out():
+    schema = _schema_of_length(docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1000, {"task": _BIG_PART, "job": {"type": "object"}})
+    result, _, _ = _docs_with_schema({"schema_in_docs": True}, schema)
+
+    assert "Added the platform schema from https://schemas.example/ci.json without task, to fit the documentation." in result
+    assert '"job":{"type":"object"}' in result
+    assert "y" * 100 not in result
+
+
+def test_docs_stage_leaves_out_a_schema_that_cannot_be_cut_down_to_fit_and_says_so():
+    result, _, _ = _docs_with_schema({"schema_in_docs": True}, _schema_of_length(docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1))
 
     assert "Left out the platform schema from https://schemas.example/ci.json" in result
     assert "x" * 100 not in result
@@ -184,10 +206,18 @@ def test_docs_stage_without_the_crawl_needs_a_schema():
     fetch_schema.assert_not_called()
 
 
-def test_docs_stage_without_the_crawl_fails_on_a_schema_over_the_limit():
-    too_long = {"url": "https://schemas.example/ci.json", "content": "x" * (docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1)}
+def test_docs_stage_without_the_crawl_cuts_a_schema_over_the_limit_down_to_fit():
+    schema = _schema_of_length(docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1000, {"task": _BIG_PART})
+    result, _, _ = _docs_with_schema({"crawl": False}, schema)
+
+    assert result.startswith(
+        "Used only the platform schema from https://schemas.example/ci.json without task, to fit the documentation, no crawl."
+    )
+
+
+def test_docs_stage_without_the_crawl_fails_on_a_schema_that_cannot_be_cut_down_to_fit():
     with pytest.raises(RuntimeError, match="cannot be the documentation"):
-        _docs_with_schema({"crawl": False}, too_long)
+        _docs_with_schema({"crawl": False}, _schema_of_length(docs_stage._SCHEMA_IN_DOCS_MAX_CHARS + 1))
 
 
 def test_docs_stage_mock_without_a_seed_url_still_returns_canned_output():

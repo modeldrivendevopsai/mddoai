@@ -96,6 +96,7 @@ stages/psm/, atl/, acceleo/ (actions.py) ──imports──> their agent client
 stages/generation/ (agent.py) ──imports──> clients.execution_agent_client, atl_source.py
 stages/generation/ (checks.py) ──imports──> clients.validator_agent_client, clients.retrieval_client
 stages/docs/ (agent.py, actions.py) ──imports──> clients.retrieval_client
+stages/docs/ (agent.py) ──imports──> schema_fit.py   (cuts a long schema down for the documentation)
 stages/serialization/ (agent.py) ──imports──> clients.serialization_agent_client
 ```
 
@@ -131,10 +132,11 @@ stage_agents = {
 - **`stages/docs/agent.py`** and **`stages/serialization/agent.py`** are real agents.
 - `stages/docs/agent.py` calls `retrieval`'s actual `POST /fetch` via `clients/retrieval_client.py`.
   When the run has a `schema_url`, it fetches that JSON Schema first, so a bad one fails before the
-  crawl. It adds the schema to the documentation as one more page only when `schema_in_docs` is true
-  and the schema is at most `SCHEMA_IN_DOCS_MAX_CHARS` long (set in the compose file). With `crawl`
-  false it does not crawl, and the schema alone is the documentation. A schema over that limit then
-  fails the stage.
+  crawl. It adds the schema to the documentation as one more page only when `schema_in_docs` is
+  true. A schema longer than `SCHEMA_IN_DOCS_MAX_CHARS` (set in the compose file) first loses its
+  largest named parts until it fits (`stages/docs/schema_fit.py`), and is left out if it still does
+  not. With `crawl` false it does not crawl, and the schema alone is the documentation. A schema
+  that cannot be made to fit then fails the stage.
 - `stages/serialization/agent.py` calls the
   real, separate [`ai/serialization_agent`](../serialization_agent) service's `POST /serialize`
   via `clients/serialization_agent_client.py` — it cuts the docs into sections and labels each against
@@ -176,8 +178,10 @@ stage_agents = {
   instead of swallowing it: unlike `atl_stage`/`acceleo_stage`, this stage has no retry loop or
   attempt-persistence of its own to protect. `stages/generation/checks.py` then checks every
   generated file with `validator-agent`'s `POST /validate/pipeline`, passing the run's schema
-  (`context["schema_url"]`, fetched here whether or not docs added it) when there is one. The
-  result is `validation` in `call_completed`'s data, with the schema's SHA-256, since the file at
+  (`context["schema_url"]`, fetched here whether or not docs added it, and whole). A run with no
+  schema, unless it is a mock run, gets the best match `retrieval` finds for its platform
+  description and documentation URL that can be fetched, so leaving the schema out does not turn
+  the check off. The result is `validation` in `call_completed`'s data, with the schema's SHA-256, since the file at
   a URL can change between runs. Failed checks do not fail the stage, and neither does a validator
   that cannot be reached (that file gets a failed "could be checked" entry): a person reviews the
   files either way.
@@ -602,8 +606,13 @@ real folder.
   (`stages/generation/agent.py`): it calls `execution_agent_client.execute_atl_from_pim()` then
   `execute_acceleo()` with the real context and PIM sample instance, joins more than one generated
   file by name, and raises a clear error when the given ATL source has no real output model name.
-  Also the check of the generated files (`stages/generation/checks.py`): with and without a schema,
-  a schema that cannot be fetched, and failed checks that still complete the stage.
+  Also the check of the generated files (`stages/generation/checks.py`): with the run's schema, one
+  looked up for the platform (the next match when one cannot be fetched, none for a mock run), none
+  found, a schema that cannot be fetched or looked up, and failed checks that still complete the
+  stage.
+- **`tests/stages/test_docs_schema_fit.py`** — `stages/docs/schema_fit.py`: a schema within the
+  limit is unchanged, a longer one loses its largest named parts first and only as many as it
+  takes, and one that cannot fit gives none.
 - **`tests/stages/test_mock_validated_stages.py`** — `pim`'s own real, fixed metamodel content +
   validation + persistence, `validator_agent_client` mocked. `psm`/`atl`/`acceleo` aren't part of
   this file: each is a real proxy to its own real service, not fixed content — see

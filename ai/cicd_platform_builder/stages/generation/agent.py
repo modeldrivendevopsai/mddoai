@@ -30,7 +30,7 @@ own real failures already do.
 
 Then checks what it generated (see checks.py in this folder): every file
 through validator-agent's pipeline checklist, against the run's platform schema
-when it has one. A failed check is recorded, with the attempt marked invalid,
+or, without one, the best one found for its platform. A failed check is recorded, with the attempt marked invalid,
 and the stage still completes, so a person reviews the output and the failures
 together.
 
@@ -164,7 +164,7 @@ def gen_stage(context: dict) -> str:
             # silently concatenated.
             output = "\n\n".join(f"# {name}\n{content}" for name, content in generated_files.items())
 
-        validation = check_generated_files(generated_files, context.get("schema_url"))
+        validation = check_generated_files(generated_files, context)
 
         # The intermediate PSM instance and every generated file are kept
         # beside the primary artifact, so a human debugging a run sees the real

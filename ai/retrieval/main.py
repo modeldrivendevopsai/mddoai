@@ -29,9 +29,10 @@ app = FastAPI(title="MDDOAI Retrieval")
 # The longest hint a request may carry (engineering guess: far longer than a sentence
 # typed into the start form).
 MAX_HINT_LENGTH = 500
-# The longest platform name a schema lookup takes (engineering guess: far longer
-# than any real platform's name).
-MAX_PLATFORM_NAME_LENGTH = 100
+# The longest platform name a schema lookup takes. The generation stage looks up
+# a run's platform description, which can be a sentence or two typed into the chat
+# (engineering guess: far longer than that).
+MAX_PLATFORM_NAME_LENGTH = 1000
 # The longest documentation URL a schema lookup passes on to the model
 # (engineering guess: far longer than any real documentation link).
 MAX_DOCUMENTATION_URL_LENGTH = 2000

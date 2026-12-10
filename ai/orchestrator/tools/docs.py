@@ -54,7 +54,8 @@ def get_tools() -> list["tool_calling.Tool"]:
                 "source: 'schemastore' for SchemaStore's copy, 'external' for one hosted elsewhere, "
                 "usually by the platform itself. No candidates means no schema fits. Changes "
                 "nothing: to use one, pass its URL as "
-                "start_pipeline's (or, on the docs stage, rerun_stage's) schema_url."
+                "start_pipeline's (or, on the docs stage, rerun_stage's) schema_url. A run with "
+                "none is still checked: the generation stage looks up the best one itself."
             ),
             parameters={
                 "type": "object",

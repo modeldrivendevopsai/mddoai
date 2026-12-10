@@ -1,6 +1,8 @@
 """The generation stage's check of the files it generated: each one goes through
-validator-agent's pipeline checklist, with the run's platform schema when the run
-has one (context["schema_url"]).
+validator-agent's pipeline checklist, with the run's platform schema
+(context["schema_url"]). A run with no schema of its own, unless it is a mock run,
+is checked against the best one retrieval finds for its platform, the same lookup
+the start form makes, so leaving the schema out does not turn the check off.
 
 The schema is fetched here, through retrieval, whether or not the docs stage
 added it to the documentation, so runs with and without the schema as input are
@@ -18,12 +20,18 @@ from clients import retrieval_client, validator_agent_client
 from clients.agent_service_errors import AgentServiceError
 
 
-def check_generated_files(generated_files: dict[str, str], schema_url: str | None) -> dict:
+def check_generated_files(generated_files: dict[str, str], context: dict) -> dict:
     """{"valid", "schema_url", "schema_sha256", "schema_problem", "files"}:
     `files` holds each file's checklist by name, `valid` is false when any check
-    failed, `schema_sha256` identifies the schema checked against, and
-    `schema_problem` says why the schema could not be used, or is None."""
-    schema, problem = _platform_schema(schema_url)
+    failed, `schema_url` and `schema_sha256` identify the schema checked against,
+    and `schema_problem` says why no schema could be used, or is None."""
+    if context.get("schema_url"):
+        schema_url = context["schema_url"]
+        schema, problem = _platform_schema(schema_url)
+    elif context.get("mock") or not context.get("platform_description"):
+        schema_url, schema, problem = None, None, None
+    else:
+        schema_url, schema, problem = _found_schema(context["platform_description"], context.get("seed_url") or None)
     files = {name: _checklist(content, name, schema) for name, content in generated_files.items()}
     return {
         "valid": all(result["valid"] for result in files.values()),
@@ -63,10 +71,27 @@ def failed_checks(validation: dict) -> list[dict]:
     return issues
 
 
-def _platform_schema(schema_url: str | None) -> tuple[str | None, str | None]:
+def _found_schema(platform: str, documentation_url: str | None) -> tuple[str | None, str | None, str | None]:
+    """The URL and JSON text of the best schema retrieval finds for the platform
+    that can be fetched, trying the matches in order, with the reason when none
+    can be used. Finding none is not a problem: not every platform has a schema."""
+    try:
+        candidates = retrieval_client.find_schemas(platform, documentation_url)
+    except AgentServiceError as e:
+        return None, None, f"No schema could be looked up for the platform: {e.detail}"
+    except httpx.HTTPError as e:
+        return None, None, f"No schema could be looked up for the platform: the lookup failed ({type(e).__name__})."
+    first_problem = None
+    for candidate in candidates:
+        schema, problem = _platform_schema(candidate["url"])
+        if schema:
+            return candidate["url"], schema, None
+        first_problem = first_problem or problem
+    return (candidates[0]["url"] if candidates else None), None, first_problem
+
+
+def _platform_schema(schema_url: str) -> tuple[str | None, str | None]:
     """The schema's JSON text, or None with the reason it is missing."""
-    if not schema_url:
-        return None, None
     try:
         return retrieval_client.fetch_schema(schema_url)["content"], None
     except AgentServiceError as e:

@@ -64,8 +64,9 @@ class RerunOverrides(BaseModel):
     stages share: docs skips the real crawl, psm skips the real LLM call -
     each stage's own agent reads it from context, this model just carries it.
     `schema_url` is the platform's JSON Schema: the generation stage checks its
-    output against it, and docs adds it to the documentation only when
-    `schema_in_docs` is true and it is short enough. `crawl` false makes that
+    output against it (without one, against the best one found for the
+    platform), and docs adds it to the documentation only when `schema_in_docs`
+    is true, cut down to fit when it is too long. `crawl` false makes that
     schema the whole documentation, with no crawl."""
 
     seed_url: str | None = None
