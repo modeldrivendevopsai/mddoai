@@ -1,12 +1,11 @@
+import threading
+
 import litellm
 from litellm import Router
 from litellm.integrations.custom_logger import CustomLogger
-from litellm.types.router import Deployment, LiteLLM_Params
-from .config import AVAILABLE, _get_oauth_token
+from .config import KEYS_DB_PATH, KEYS_ENCRYPTION_KEY, MODELS, _get_oauth_token
+from .key_store import KeyStore
 from .logger import log_call, log_deployment_failure
-
-if not AVAILABLE:
-    raise RuntimeError("No API keys configured. Add at least one key to .env (see .env.example).")
 
 # Newer models drop support for request params older ones accepted (confirmed
 # for real: litellm itself rejects temperature=0 for claude-sonnet-5 client-side,
@@ -37,14 +36,31 @@ class _FallbackLogger(CustomLogger):
 
 litellm.callbacks = [_FallbackLogger()]
 
-_names = [m["name"] for m in AVAILABLE]
-_tier  = {m["model"]: m["tier"] for m in AVAILABLE}
-_subscription_entry = next((m for m in AVAILABLE if m["tier"] == "subscription"), None)
-# litellm strips the provider prefix ("anthropic/claude-haiku-4-5" -> "claude-haiku-4-5")
-# on the `model` attribute of exceptions it raises, so compare against the bare name.
-_subscription_model = (
-    _subscription_entry["model"].split("/", 1)[-1] if _subscription_entry else None
-)
+# A stored secret with this value means "read the Claude subscription token
+# fresh from ~/.claude/.credentials.json on every request", the file
+# `claude login` writes and the CLI refreshes about hourly. Storing the token
+# itself would go stale within the hour.
+CLAUDE_LOGIN_FILE = "claude-login-file"
+_OAUTH_TOKEN_PREFIX = "sk-ant-oat"
+
+
+class NoChainConfigured(RuntimeError):
+    """The chain has no enabled entries, so there is nothing to call."""
+
+
+store = KeyStore(KEYS_DB_PATH, KEYS_ENCRYPTION_KEY)
+
+
+def _env_models_for_import() -> list[dict]:
+    # A subscription token that came from the credentials file, not from
+    # CLAUDE_CODE_OAUTH_TOKEN, is imported as the file marker so it keeps refreshing.
+    models = []
+    for m in MODELS:
+        if m["key"] and m.get("from_login_file"):
+            m = {**m, "key": CLAUDE_LOGIN_FILE}
+        models.append(m)
+    return models
+
 
 def _litellm_params(m: dict) -> dict:
     # Pass the raw key. LiteLLM's Anthropic provider detects sk-ant-oat* tokens
@@ -54,42 +70,67 @@ def _litellm_params(m: dict) -> dict:
     return {"model": m["model"], "api_key": m["key"]}
 
 
-# Build the LiteLLM router. Each provider falls back to the next on RateLimitError.
-_router = Router(
-    model_list=[
-        {"model_name": m["name"], "litellm_params": _litellm_params(m)}
-        for m in AVAILABLE
-    ],
-    fallbacks=[{_names[i]: _names[i + 1:]} for i in range(len(_names) - 1)],
-    num_retries=0,
-)
-
-# id of the subscription deployment within _router, so we can refresh just its
-# api_key in place (upsert_deployment matches on this id — without it, upserting
-# adds a second, duplicate deployment instead of replacing the stale one).
-_subscription_deployment_id = (
-    _router.get_model_ids(_subscription_entry["name"])[0] if _subscription_entry else None
-)
+_lock = threading.Lock()
+_router: Router | None = None
+# Chain entry ids, top to bottom: the router's model names, and what /chat's `model` may name.
+_names: list[str] = []
+_provider: dict[str, str] = {}
+# Bare model names (litellm strips the provider prefix on exceptions) of entries
+# that use a Claude subscription token, for the clearer auth error below.
+_oauth_models: set[str] = set()
+_uses_login_file = False
+_login_file_token: str | None = None
 
 
-def _refresh_subscription_token() -> None:
-    """Re-read the OAuth token and update just the subscription deployment's api_key.
+def reload_chain() -> None:
+    """Rebuilds the router from the enabled chain entries, in order. Called at
+    startup and after every change to keys or the chain; requests already in
+    flight finish on the router they started with."""
+    global _router, _names, _provider, _oauth_models, _uses_login_file, _login_file_token
+    with _lock:
+        entries = store.enabled_chain()
+        login_token = _get_oauth_token() if any(e["api_key"] == CLAUDE_LOGIN_FILE for e in entries) else None
+        deployments, oauth_models = [], set()
+        for e in entries:
+            key = login_token if e["api_key"] == CLAUDE_LOGIN_FILE else e["api_key"]
+            if not key:
+                continue  # the login file is missing or unreadable right now
+            if key.startswith(_OAUTH_TOKEN_PREFIX):
+                oauth_models.add(e["model"].split("/", 1)[-1])
+            deployments.append({"model_name": e["id"], "litellm_params": _litellm_params({"model": e["model"], "key": key})})
+        names = [d["model_name"] for d in deployments]
+        _router = Router(
+            model_list=deployments,
+            fallbacks=[{names[i]: names[i + 1:]} for i in range(len(names) - 1)],
+            num_retries=0,
+        ) if deployments else None
+        _names = names
+        # Keyed by the bare model name too: litellm reports response.model without the provider prefix.
+        _provider = {
+            name: e["model"].split("/", 1)[0] for e in entries for name in (e["model"], e["model"].split("/", 1)[-1])
+        }
+        _oauth_models = oauth_models
+        _uses_login_file = login_token is not None or any(e["api_key"] == CLAUDE_LOGIN_FILE for e in entries)
+        _login_file_token = login_token
 
-    ~/.claude/.credentials.json's accessToken (auto-detect path) is refreshed on disk
-    by the CLI roughly hourly; without this, _router would keep using whatever token
-    was current at process startup for the process's entire lifetime. Only touches
-    the subscription deployment — every other provider's config is untouched.
-    """
-    if _subscription_deployment_id is None:
+
+def chain_names() -> list[str]:
+    """Ids of the chain entries the router can call right now, top to bottom."""
+    return list(_names)
+
+
+def _refresh_login_file_token() -> None:
+    """Rebuilds the router if the Claude login file's token changed since the
+    last build. A falsy read (file briefly unreadable) keeps the last good token."""
+    if not _uses_login_file:
         return
-    fresh_token = _get_oauth_token()
-    if not fresh_token:
-        return
-    _router.upsert_deployment(Deployment(
-        model_name=_subscription_entry["name"],
-        litellm_params=LiteLLM_Params(model=_subscription_entry["model"], api_key=fresh_token),
-        model_info={"id": _subscription_deployment_id},
-    ))
+    fresh = _get_oauth_token()
+    if fresh and fresh != _login_file_token:
+        reload_chain()
+
+
+store.import_from_env(_env_models_for_import())
+reload_chain()
 
 
 AUTO = "auto"
@@ -119,37 +160,39 @@ _confirmed_no_temperature: set[str] = set()
 
 
 def chat(messages: list[dict], model: str | None = None, **kwargs):
-    """Call the LLM. `model="auto"` (or omitted/unrecognized) runs the full default
-    priority chain starting at _names[0]; naming a specific provider starts there
-    instead. Either way, litellm falls back through the remaining providers on failure."""
-    requested_a_specific_provider = model is not None and model != AUTO and model in _names
-    starting_model = model if requested_a_specific_provider else _names[0]
-    _refresh_subscription_token()
+    """Call the LLM. `model="auto"` (or omitted/unrecognized) runs the whole chain
+    from the top; naming a chain entry id starts there instead. Either way, litellm
+    falls back through the entries below it on failure."""
+    _refresh_login_file_token()
+    router, names = _router, _names
+    if router is None or not names:
+        raise NoChainConfigured("No LLM keys are in the chain. Add a key in Settings.")
+    requested_a_specific_entry = model is not None and model != AUTO and model in names
+    starting_model = model if requested_a_specific_entry else names[0]
     if "temperature" in kwargs and starting_model in _confirmed_no_temperature:
         kwargs = {k: v for k, v in kwargs.items() if k != "temperature"}
     try:
         try:
-            response = _router.completion(model=starting_model, messages=messages, **kwargs)
+            response = router.completion(model=starting_model, messages=messages, **kwargs)
         except litellm.BadRequestError as e:
             if "temperature" not in kwargs or not _is_temperature_deprecation(e):
                 raise
             _confirmed_no_temperature.add(starting_model)
             retry_kwargs = {k: v for k, v in kwargs.items() if k != "temperature"}
-            response = _router.completion(model=starting_model, messages=messages, **retry_kwargs)
+            response = router.completion(model=starting_model, messages=messages, **retry_kwargs)
     except litellm.AuthenticationError as e:
-        if _subscription_model is not None and getattr(e, "model", None) == _subscription_model:
+        if getattr(e, "model", None) in _oauth_models:
             msg = str(e).lower()
             if "expired" in msg or "expir" in msg:
                 raise RuntimeError(
                     "Your Claude OAuth token has expired. Run `claude setup-token` to generate "
-                    "a new one and update CLAUDE_CODE_OAUTH_TOKEN in your .env file."
+                    "a new one and replace that key's secret in Settings."
                 ) from e
             raise RuntimeError(
                 "Claude OAuth authentication failed — the token may be malformed or revoked. "
                 "Verify the token starts with 'sk-ant-oat' and run `claude setup-token` to "
-                "generate a fresh one, then update CLAUDE_CODE_OAUTH_TOKEN in your .env file."
+                "generate a fresh one, then replace that key's secret in Settings."
             ) from e
         raise
-    tier = _tier.get(response.model, "free")
-    log_call(response.model or starting_model, tier, response.usage)
+    log_call(response.model or starting_model, _provider.get(response.model, "unknown"), response.usage)
     return response

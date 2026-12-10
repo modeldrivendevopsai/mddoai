@@ -60,6 +60,7 @@ set_if_empty MDDOAI_ATTACHMENTS_DIR "$DATA_DIR/attachments"
 set_if_empty MDDOAI_RUNS_DIR "$DATA_DIR/runs"
 set_if_empty MDDOAI_CHATS_DIR "$DATA_DIR/chats"
 set_if_empty MDDOAI_PIPELINES_DIR "$DATA_DIR/pipelines"
+set_if_empty MDDOAI_AI_LAYER_DATA_DIR "$DATA_DIR/ai-layer"
 set_if_empty MDDOAI_LLM_KEYS_FILE "$LLM_KEYS"
 # Made here, because Docker would create it, usually owned by root.
 install -d -o "$DEV_USER" -g "$DEV_USER" "$WORKSPACE_DIR"

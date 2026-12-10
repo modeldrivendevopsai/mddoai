@@ -2,14 +2,11 @@
 
 LLM router for MDDOAI. Exposes a FastAPI service that agents (including the standalone `orchestrator` service — see `../orchestrator/README.md`) and `ui-host` call over HTTP. Free providers are tried first in priority order; commercial Claude is the last resort.
 
-## Provider priority
+## The chain
 
-Priority order is exactly the top-to-bottom order of the `MODELS` list in
-[`router/config.py`](router/config.py) — that list is the one source of truth, not repeated here
-since it changes independently (a provider retiring a model ID, or a reordering like this one,
-would otherwise mean remembering to update this file too every time). A provider with no API key
-set is skipped silently at startup (see `AVAILABLE` in the same file). Free tiers come first;
-the Claude Pro/Max subscription and commercial Anthropic key are the last resorts.
+ai-layer tries an ordered list of chain entries from top to bottom, falling back to the next one on failure. Each entry is a LiteLLM model string plus one of the stored keys, and one key can back several entries. Keys and the chain live in an encrypted SQLite store under `AI_LAYER_DATA_DIR`, not in `.env`, and the router is rebuilt whenever they change, with no restart.
+
+On the very first start, when the store is empty, the provider keys found in the environment (see `.env.example`) are imported in the order of `MODELS` in [`router/config.py`](router/config.py). After that the store is the only source.
 
 ## Setup
 
@@ -39,7 +36,7 @@ curl http://localhost:8000/health
 # {"status":"ok"}
 ```
 
-**GET /providers** — list every provider this deployment knows about (name + tier + whether it currently has a real key), for a UI to build a selector from. `available: false` entries are listed too (not hidden), so a UI can show the full option set and gray out/disable the ones that aren't usable yet rather than silently omitting them; `POST /chat` still rejects selecting one of those with a 400.
+**GET /providers** — list every chain entry, top to bottom: `name` (the entry id, what `POST /chat`'s `model` names), `label` (key label and model, for people), `tier` (the LiteLLM provider, such as `groq`) and `available` (false for an entry that is switched off). Switched-off entries are listed too, so a UI can show the whole chain; `POST /chat` rejects starting from one with a 400. `POST /chat` answers 503 while the chain is empty.
 
 ```bash
 curl http://localhost:8000/providers
@@ -62,7 +59,7 @@ Response: `{ "content": "..." | null, "model": "provider/model-name", "tool_call
 Every successful call also logs a JSON line to stdout:
 
 ```json
-{"timestamp": "2026-06-19T14:32:01Z", "model": "gemini/gemini-3.5-flash-lite", "tier": "free", "input_tokens": 120, "output_tokens": 38, "total_tokens": 158}
+{"timestamp": "2026-06-19T14:32:01Z", "model": "gemini/gemini-3.5-flash-lite", "provider": "gemini", "input_tokens": 120, "output_tokens": 38, "total_tokens": 158}
 ```
 
 ## Test
