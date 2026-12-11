@@ -249,7 +249,8 @@ def providers_endpoint():
 
 
 # The Settings screen's keys and chain, kept by ai-layer. Only these top-level
-# paths pass through, so this can't become a way to reach ai-layer's /chat.
+# paths pass through, and no "." or ".." segment, which httpx would resolve
+# (keys/../chat is /chat), so this can't become a way to reach ai-layer's /chat.
 _SETTINGS_PATHS = {"keys", "chain", "provider-types", "usage"}
 _AI_LAYER_UNAVAILABLE = "The LLM settings cannot be reached right now, try again shortly."
 
@@ -258,7 +259,8 @@ _AI_LAYER_UNAVAILABLE = "The LLM settings cannot be reached right now, try again
 def settings_endpoint(path: str, request: Request, body: dict | None = Body(default=None)):
     """Add, replace and delete keys, and add, reorder, switch off and test
     chain entries: the same real actions as ai-layer's own endpoints."""
-    if path.split("/", 1)[0] not in _SETTINGS_PATHS:
+    segments = path.split("/")
+    if segments[0] not in _SETTINGS_PATHS or any(s in (".", "..") for s in segments):
         raise HTTPException(status_code=404, detail=f"No settings at '{path}'.")
     try:
         query = f"?{request.url.query}" if request.url.query else ""

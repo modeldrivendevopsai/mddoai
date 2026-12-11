@@ -70,6 +70,19 @@ if [[ ! -f "$keys_file" ]]; then
   install -D -m 0600 -o "$DEV_USER" -g "$DEV_USER" "$TEST_DIR/ai/ai-layer/.env.example" "$keys_file"
   log "Created $keys_file. Fill in the LLM API keys."
 fi
+# ai-layer won't start without the key its stored LLM keys are encrypted with.
+# Made once and never replaced: a new one would make every stored key unreadable.
+if ! grep -Eq "^MDDOAI_KEYS_ENCRYPTION_KEY=[[:space:]\"']*[^[:space:]\"']" "$keys_file"; then
+  # A Fernet key: 32 random bytes, URL-safe base64.
+  encryption_key="$(openssl rand -base64 32 | tr -- '+/' '-_')"
+  if grep -q "^MDDOAI_KEYS_ENCRYPTION_KEY=" "$keys_file"; then
+    sed -i "s|^MDDOAI_KEYS_ENCRYPTION_KEY=.*|MDDOAI_KEYS_ENCRYPTION_KEY=$encryption_key|" "$keys_file"
+  else
+    [[ -z "$(tail -c1 "$keys_file")" ]] || echo >>"$keys_file"
+    echo "MDDOAI_KEYS_ENCRYPTION_KEY=$encryption_key" >>"$keys_file"
+  fi
+  log "Set MDDOAI_KEYS_ENCRYPTION_KEY in $keys_file"
+fi
 
 # Outside the clone, which every update replaces.
 install_if_changed "$FILES_DIR/test-updater/update.sh" "$UPDATER" 0755 || true

@@ -1107,6 +1107,15 @@ def test_settings_refuses_paths_that_are_not_keys_or_chain():
     passthrough.assert_not_called()
 
 
+def test_settings_refuses_a_dot_dot_path_out_of_keys_or_chain():
+    # Encoded, so the test client sends it as is; the server decodes it to "keys/../chat".
+    with patch.object(ai_layer_client, "settings_request") as passthrough:
+        response = client.post("/settings/keys/%2e%2e/chat", json={"messages": []})
+
+    assert response.status_code == 404
+    passthrough.assert_not_called()
+
+
 def test_settings_is_502_when_ai_layer_cannot_be_reached():
     with patch.object(ai_layer_client, "settings_request", side_effect=httpx.ConnectError("down")):
         response = client.get("/settings/keys")

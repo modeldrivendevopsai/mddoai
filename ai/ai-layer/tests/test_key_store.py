@@ -183,3 +183,21 @@ def test_import_from_env_does_nothing_once_store_has_keys(store):
 
     assert store.import_from_env(ENV_MODELS) == 0
     assert len(store.list_chain()) == 3
+
+
+def test_import_from_env_never_runs_again_after_every_key_is_deleted(store):
+    store.import_from_env(ENV_MODELS)
+    for key in store.list_keys():
+        store.delete_key(key["id"])
+
+    assert store.import_from_env(ENV_MODELS) == 0
+    assert store.list_keys() == []
+
+
+def test_import_from_env_skips_a_store_filled_before_the_marker_existed(store):
+    store.add_key("groq", "added in Settings", SECRET)
+
+    assert store.import_from_env(ENV_MODELS) == 0
+    for key in store.list_keys():
+        store.delete_key(key["id"])
+    assert store.import_from_env(ENV_MODELS) == 0

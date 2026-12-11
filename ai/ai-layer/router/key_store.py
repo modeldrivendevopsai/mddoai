@@ -41,7 +41,15 @@ CREATE TABLE IF NOT EXISTS chain_entries (
     enabled  INTEGER NOT NULL DEFAULT 1,
     position INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS store_info (
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
+
+# Set once the store has held keys, so the .env import never runs again, even
+# after every key has been deleted from the Settings screen.
+_ENV_IMPORT_DONE = "env_import_done"
 
 
 class NotFound(LookupError):
@@ -232,8 +240,14 @@ class KeyStore:
         """Fills an empty store from the old env-var model list (dicts with
         "name", "model" and "key"), in that list's order. Entries sharing one
         secret share one key. Does nothing if the store already has keys, so it
-        is safe to call on every start. Returns how many entries were added."""
+        is safe to call on every start. Once the store has held keys it never
+        imports again, so deleting every key in Settings doesn't bring the
+        .env ones back on the next restart. Returns how many entries were added."""
+        if self._env_import_done():
+            return 0
         if not self.is_empty():
+            # A store from before this marker existed, already filled.
+            self._mark_env_import_done()
             return 0
         key_ids: dict[str, str] = {}
         added = 0
@@ -246,7 +260,17 @@ class KeyStore:
                 key_ids[secret] = self.add_key(_provider_of(m["model"]), label, secret, added_by="env")["id"]
             self.add_entry(key_ids[secret], m["model"])
             added += 1
+        if added:
+            self._mark_env_import_done()
         return added
+
+    def _env_import_done(self) -> bool:
+        with closing(self._connect()) as db:
+            return db.execute("SELECT 1 FROM store_info WHERE name = ?", (_ENV_IMPORT_DONE,)).fetchone() is not None
+
+    def _mark_env_import_done(self) -> None:
+        with self._lock, closing(self._connect()) as db, db:
+            db.execute("INSERT OR IGNORE INTO store_info (name, value) VALUES (?, ?)", (_ENV_IMPORT_DONE, _now()))
 
     # Internals
 

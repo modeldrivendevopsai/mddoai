@@ -212,7 +212,10 @@ def chat(messages: list[dict], model: str | None = None, **kwargs):
     from the top; naming a chain entry id starts there instead. Either way, litellm
     falls back through the entries below it on failure."""
     _refresh_login_file_token()
-    router, names = _router, _names
+    # Both under the lock: reload_chain sets them one after the other, and a
+    # router from one build with the names of another could start on an entry it no longer has.
+    with _lock:
+        router, names = _router, _names
     if router is None or not names:
         raise NoChainConfigured("No LLM keys are in the chain. Add a key in Settings.")
     requested_a_specific_entry = model is not None and model != AUTO and model in names
