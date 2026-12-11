@@ -1,8 +1,8 @@
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi import BackgroundTasks, Body, FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 import assistant
@@ -246,6 +246,27 @@ def purge_platform_version_endpoint(platform_id: str, version: str):
 @app.get("/providers")
 def providers_endpoint():
     return ai_layer_client.list_providers()
+
+
+# The Settings screen's keys and chain, kept by ai-layer. Only these top-level
+# paths pass through, so this can't become a way to reach ai-layer's /chat.
+_SETTINGS_PATHS = {"keys", "chain", "provider-types"}
+_AI_LAYER_UNAVAILABLE = "The LLM settings cannot be reached right now, try again shortly."
+
+
+@app.api_route("/settings/{path:path}", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])
+def settings_endpoint(path: str, request: Request, body: dict | None = Body(default=None)):
+    """Add, replace and delete keys, and add, reorder, switch off and test
+    chain entries: the same real actions as ai-layer's own endpoints."""
+    if path.split("/", 1)[0] not in _SETTINGS_PATHS:
+        raise HTTPException(status_code=404, detail=f"No settings at '{path}'.")
+    try:
+        status, content = ai_layer_client.settings_request(request.method, path, body)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail=_AI_LAYER_UNAVAILABLE)
+    if content is None:
+        return Response(status_code=status)
+    return JSONResponse(status_code=status, content=content)
 
 
 @app.get("/stages")

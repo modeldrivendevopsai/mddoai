@@ -4,6 +4,7 @@ import litellm
 from litellm import Router
 from litellm.integrations.custom_logger import CustomLogger
 from .config import KEYS_DB_PATH, KEYS_ENCRYPTION_KEY, MODELS, _get_oauth_token
+from .entry_check import CLAUDE_LOGIN_FILE
 from .key_store import KeyStore
 from .logger import log_call, log_deployment_failure
 
@@ -36,11 +37,10 @@ class _FallbackLogger(CustomLogger):
 
 litellm.callbacks = [_FallbackLogger()]
 
-# A stored secret with this value means "read the Claude subscription token
-# fresh from ~/.claude/.credentials.json on every request", the file
+# A stored secret of CLAUDE_LOGIN_FILE means "read the Claude subscription
+# token fresh from ~/.claude/.credentials.json on every request", the file
 # `claude login` writes and the CLI refreshes about hourly. Storing the token
 # itself would go stale within the hour.
-CLAUDE_LOGIN_FILE = "claude-login-file"
 _OAUTH_TOKEN_PREFIX = "sk-ant-oat"
 
 

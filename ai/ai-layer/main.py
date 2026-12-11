@@ -1,8 +1,10 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from router.router import AUTO, NoChainConfigured, chain_names, chat, reload_chain, store  # noqa: F401 (reload_chain: used by tests now, by the key endpoints next)
+from routes.settings import router as settings_router
+from router.router import AUTO, NoChainConfigured, chain_names, chat, reload_chain, store  # noqa: F401 (reload_chain: used by tests)
 
 app = FastAPI(title="MDDOAI AI Layer")
+app.include_router(settings_router)
 
 
 class ChatRequest(BaseModel):

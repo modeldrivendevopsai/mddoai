@@ -214,6 +214,14 @@ class KeyStore:
             ).fetchall()
         return [{"id": r["id"], "model": r["model"], "api_key": self._decrypt(r["secret"])} for r in rows]
 
+    def secret_for(self, key_id: str) -> str:
+        """One key's decrypted secret, for checking it. Never sent to a caller."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT secret FROM keys WHERE id = ?", (key_id,)).fetchone()
+        if row is None:
+            raise NotFound(f"No key with id '{key_id}'.")
+        return self._decrypt(row["secret"])
+
     # First start
 
     def is_empty(self) -> bool:

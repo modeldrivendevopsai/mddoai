@@ -1072,3 +1072,43 @@ def test_publish_defaults_show_the_runs_platform_description():
 
     assert response.status_code == 200
     assert response.json()["name"] == "A GitLab CI platform"
+
+
+def test_settings_passes_keys_and_chain_requests_through_to_ai_layer():
+    with patch.object(ai_layer_client, "settings_request", return_value=(201, {"id": "c_1"})) as passthrough:
+        response = client.post("/settings/chain", json={"key_id": "k_1", "model": "groq/a"})
+
+    passthrough.assert_called_once_with("POST", "chain", {"key_id": "k_1", "model": "groq/a"})
+    assert response.status_code == 201
+    assert response.json() == {"id": "c_1"}
+
+
+def test_settings_keeps_ai_layers_own_error_answers():
+    with patch.object(ai_layer_client, "settings_request", return_value=(422, {"detail": "The test call failed"})):
+        response = client.put("/settings/chain/order", json={"entry_ids": []})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "The test call failed"}
+
+
+def test_settings_passes_an_empty_answer_on_as_empty():
+    with patch.object(ai_layer_client, "settings_request", return_value=(204, None)):
+        response = client.delete("/settings/keys/k_1")
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
+def test_settings_refuses_paths_that_are_not_keys_or_chain():
+    with patch.object(ai_layer_client, "settings_request") as passthrough:
+        response = client.post("/settings/chat", json={"messages": []})
+
+    assert response.status_code == 404
+    passthrough.assert_not_called()
+
+
+def test_settings_is_502_when_ai_layer_cannot_be_reached():
+    with patch.object(ai_layer_client, "settings_request", side_effect=httpx.ConnectError("down")):
+        response = client.get("/settings/keys")
+
+    assert response.status_code == 502

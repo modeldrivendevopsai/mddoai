@@ -43,6 +43,19 @@ curl http://localhost:8000/providers
 # [{"name": "gemini-flash", "tier": "free", "available": false}, {"name": "claude-subscription", "tier": "subscription", "available": true}, ...]
 ```
 
+**Keys and the chain** — what the Settings screen calls, through the orchestrator's `/settings/...`. Every change rebuilds the router at once; no response ever carries a secret, only a `hint` of its last 4 characters.
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /provider-types` | every provider LiteLLM supports |
+| `GET /provider-types/{provider}/models` | LiteLLM's chat models for one provider, as suggestions |
+| `GET /keys`, `POST /keys` | list keys, add one (`provider`, `label`, `secret`, `added_by`) |
+| `PATCH /keys/{id}`, `DELETE /keys/{id}` | rename or replace the secret; delete the key and its chain entries |
+| `GET /chain`, `POST /chain` | list entries top to bottom; add one (`key_id`, `model`, optional `position`). A one-token check call runs first and a failure is a 422, unless `test_first` is false |
+| `PATCH /chain/{id}`, `DELETE /chain/{id}` | switch on or off (`enabled`), change `model`; remove |
+| `PUT /chain/order` | the whole new order, `{"entry_ids": [...]}`, every entry exactly once |
+| `POST /chain/{id}/test` | one-token check through that entry alone: `{"ok": true}` or `{"ok": false, "error": "..."}` |
+
 **POST /chat** — send a message and get a response. Also supports tool/function calling, so it can serve as the transport for other services (like `orchestrator`) that need an LLM to choose between tools rather than just returning text.
 
 ```bash
