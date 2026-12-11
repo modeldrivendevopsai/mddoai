@@ -141,7 +141,7 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
             }}
           >
             <input type="checkbox" checked={forceRefresh} onChange={(e) => setForceRefresh(e.target.checked)} />
-            Force refresh (bypass cache, fetch everything fresh)
+            Force refresh (redo content cleanup)
           </label>
           <label
             style={{

@@ -83,6 +83,7 @@ off, and Hetzner issues no root password because a key is given.
 |---|---|---|
 | `root` | the key Terraform registered | Everything. It keeps key login because a new or rebuilt server starts with only `root`, and the first setup run needs it. |
 | `dev` | the same key, copied from root by the setup script | Everything as well: it has passwordless sudo, and it is in the `docker` group, which is equivalent to root. |
+| `runner` | nothing: no SSH key and a locked password | Runs the GitHub Actions runners. No sudo, not in the `docker` group, and it cannot read `dev`'s home. |
 
 **Who controls what.**
 
@@ -92,6 +93,7 @@ off, and Hetzner issues no root password because a key is given.
 | Developer with a key for `dev` | an SSH key and an allowed address | Log in, develop, run the stack, and use root through sudo or Docker. |
 | GitHub user on the Test environment's list | a GitHub account named in `GITHUB_USERS` | Use the Test environment in a browser, spending the stack's LLM credentials. No shell on the VM. |
 | Anyone who can merge into `main` | write access on GitHub | Run any code on the VM, as root in effect: the Test environment's updater builds and starts whatever `main`'s compose file says, as a user in the `docker` group. |
+| Anyone who can push a workflow to a repo in the runner group | write access on that repo | Run code on the VM as `runner`: no sudo and no Docker, but it shares the VM's CPU and can reach what the stacks listen on locally. |
 | Anyone else | nothing | Nothing: the firewall drops their traffic, and `oauth2-proxy` refuses a GitHub account that is not on the list. |
 
 **Secrets and where they live.**
@@ -101,6 +103,7 @@ off, and Hetzner issues no root password because a key is given.
 - **GitHub access:** no GitHub key is stored on the VM. Git uses the developer's own key through SSH agent forwarding, only while they are connected (see "Working on the VM"). While a developer is connected, anyone with root on the VM can use their forwarded agent.
 - **LLM API keys:** in the file that `MDDOAI_LLM_KEYS_FILE` names in the environment's `config.env`. Keep it out of git and readable by its owner only (`chmod 600`). Anyone with root can still read it.
 - **Test environment:** the Cloudflare tunnel token, the GitHub OAuth app's client secret and the login cookie secret are in `infra/environments/test/config.env` of its clone in `/opt/mddoai-test`, and its LLM API keys in the file its `config.env` names. Both are gitignored and readable by `dev` only; anyone with root can still read them. Like the dev environment, it also reads `dev`'s `~/.claude` folder.
+- **GitHub runners:** each runner keeps its GitHub registration data in its folder under the `runner` user's private home, which other users cannot read.
 - **Claude Code:** each developer signs in on the VM themselves. The stack's `ai-layer` reads the `~/.claude` folder of the user who starts it, so sign in with a Claude Console account, not a personal subscription.
 
 **Adding and removing access.** A developer gets access when the Terraform
@@ -283,6 +286,10 @@ stage `60-test.sh` installs it switched off.
 [environments/test/README.md](../environments/test/README.md) explains how it
 works and how to set it up.
 
+## GitHub Actions runners
+
+The VM also hosts shared self-hosted runners for the GitHub org's workflows. They run as the `runner` user, with one folder and one systemd service per runner, so they start again after a reboot. The setup script does not create the user or the runners, and a server rebuild removes them. The steps to create and register them are on the org wiki's GitHub Actions runners page.
+
 ## Day-to-day changes
 
 - **Setup files changed:** run the setup script again as `dev` with `.\infra\vm\connect\connect.ps1 -RunSetup -NoOpen`. Without the connect script, the same thing by hand is:
@@ -310,6 +317,7 @@ works and how to set it up.
 
   - The IPv4 address stays the same. The SSH host key changes, so remove the old entry with `ssh-keygen -R <ip>`.
   - The new server has only `root` again, so `ssh mddoai-dev` fails until you repeat steps 4 to 7 of "Create the VM".
+  - The runners are gone too. Register them again (see "GitHub Actions runners").
 
 ### Changes that replace the server
 
