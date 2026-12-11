@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Button } from "design-system"
 import { CheckboxField, SelectField, TextField, NumberField, TextAreaField } from "./FormField"
 import { SchemaPicker } from "./SchemaPicker"
+import { isWebAddress } from "./webAddress"
 import type { DocsOptions, SchemaCandidate } from "orchestrator-types"
 
 interface DocsStartFormProps {
@@ -63,10 +64,12 @@ export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
   // Without a schema, the crawl is the only source there is.
   const source: DocsSource = schemaUrl.trim() ? docsSource : "crawl"
   const crawls = source !== "schema"
+  const schemaUrlOk = !schemaUrl.trim() || isWebAddress(schemaUrl)
   // Mock doesn't need real input (see randomMockPlatformName() above), and
   // waits for no schema lookup: only require the fields when mock is off.
   const canSubmit =
-    mock || (!schemaSearching && platformName.trim() && (crawls ? documentationUrl.trim() : schemaUrl.trim()))
+    mock ||
+    (!schemaSearching && schemaUrlOk && platformName.trim() && (crawls ? documentationUrl.trim() : schemaUrl.trim()))
   // A cleared schema also clears the choice that needed one, so it does not come
   // back with the next schema.
   const changeSchemaUrl = (url: string) => {
@@ -93,13 +96,17 @@ export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
     // blank — canSubmit above already guarantees that can only happen with
     // mock checked, so this never overwrites a real value the human typed.
     const finalPlatformName = platformName.trim() || randomMockPlatformName()
-    const finalDocumentationUrl = crawls ? documentationUrl.trim() || MOCK_DOCUMENTATION_URL : ""
+    // A schema still being looked up is not chosen yet: only a mock run, which
+    // does not wait for the lookup, can start now, and it starts without one.
+    const schema = schemaSearching ? "" : schemaUrl.trim()
+    const crawlsNow = !schema || crawls
+    const finalDocumentationUrl = crawlsNow ? documentationUrl.trim() || MOCK_DOCUMENTATION_URL : ""
     const docsOptions: DocsOptions = {}
-    if (crawls) Object.assign(docsOptions, crawlOptions())
+    if (crawlsNow) Object.assign(docsOptions, crawlOptions())
     if (mock) docsOptions.mock = true
-    if (schemaUrl.trim()) {
-      docsOptions.schema_url = schemaUrl.trim()
-      if (crawls) docsOptions.schema_in_docs = source === "crawl_and_schema"
+    if (schema) {
+      docsOptions.schema_url = schema
+      if (crawlsNow) docsOptions.schema_in_docs = source === "crawl_and_schema"
       else docsOptions.crawl = false
     }
     onStart(finalPlatformName, finalDocumentationUrl, docsOptions)

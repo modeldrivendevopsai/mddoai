@@ -1,15 +1,10 @@
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { Button, StatusPill } from "design-system"
 import type { SchemaCandidate } from "orchestrator-types"
 import { SelectField, TextField } from "./FormField"
+import { OTHER, useSchemaChoice } from "./useSchemaChoice"
 import { useSchemaLookup } from "./useSchemaLookup"
-
-// The list entry that shows the URL field, for a schema the lookup did not find.
-const OTHER = "other"
-
-// How the schema was chosen. A new lookup answer replaces only an automatic
-// choice, or a picked match it no longer lists.
-type Choice = "auto" | "picked" | "other"
+import { isWebAddress } from "./webAddress"
 
 // Where a candidate is hosted: SchemaStore, or the host of its URL, which says
 // whether the platform itself publishes it.
@@ -22,17 +17,16 @@ function hostOf(candidate: SchemaCandidate): string {
   }
 }
 
-// The matches, or an empty entry when there are none. There is no entry that
-// turns the schema check off: generation checks against a schema whenever the
-// platform has one.
-function schemaOptions(candidates: SchemaCandidate[] | null) {
-  const found = (candidates ?? []).map((c) => ({
+// The matches, then a way to enter a schema's URL. There is no entry that turns
+// the schema check off: generation checks against a schema whenever the platform
+// has one.
+function schemaOptions(candidates: SchemaCandidate[]) {
+  const found = candidates.map((c) => ({
     value: c.url,
     label: `${c.name} · ${hostOf(c)}`,
     title: [c.description, c.url].filter(Boolean).join("\n"),
   }))
-  const none = { value: "", label: candidates ? "None found" : "None" }
-  return [...(found.length ? found : [none]), { value: OTHER, label: "Other URL…" }]
+  return [...found, { value: OTHER, label: "Other URL…" }]
 }
 
 interface SchemaPickerProps {
@@ -46,33 +40,16 @@ interface SchemaPickerProps {
 
 // The run's platform JSON Schema, looked up from the platform name as soon as
 // one is typed, best match chosen. The list offers the other matches or a URL
-// of one's own.
+// of one's own. When nothing is found there is no list, only the field for a
+// URL, which may stay empty.
 export function SchemaPicker(props: SchemaPickerProps) {
   const { platformName, schemaUrl, onSchemaUrlChange, onSearchingChange } = props
   const { candidates, searching, error, retry } = useSchemaLookup(platformName, props.documentationUrl, props.onFind)
-  const [choice, setChoice] = useState<Choice>("auto")
+  const { choice, choose, typeUrl } = useSchemaChoice({ platformName, candidates, error, schemaUrl, onSchemaUrlChange })
 
   useEffect(() => {
     onSearchingChange(searching)
   }, [searching, onSearchingChange])
-
-  // A new answer, a failed lookup or a cleared name changes the schema here; a
-  // person's own choice is made in choose(). Deliberately not run on every choice.
-  useEffect(() => {
-    const keeps = choice === "other"
-    if (!platformName.trim() || (error && !keeps)) {
-      setChoice("auto")
-      onSchemaUrlChange("")
-    } else if (candidates && !keeps && !(choice === "picked" && candidates.some((c) => c.url === schemaUrl))) {
-      setChoice("auto")
-      onSchemaUrlChange(candidates[0]?.url ?? "")
-    }
-  }, [candidates, error, platformName])
-
-  const choose = (value: string) => {
-    setChoice(value === OTHER ? "other" : value === "" ? "auto" : "picked")
-    onSchemaUrlChange(value === OTHER ? "" : value)
-  }
 
   if (!platformName.trim()) return null
   if (searching) {
@@ -82,20 +59,26 @@ export function SchemaPicker(props: SchemaPickerProps) {
       </div>
     )
   }
+  const matches = candidates ?? []
+  const nothingFound = matches.length === 0
+  const notAddress = schemaUrl.trim() !== "" && !isWebAddress(schemaUrl)
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <SelectField
-        label="Platform schema"
-        value={choice === "other" ? OTHER : schemaUrl}
-        options={schemaOptions(candidates)}
-        onChange={choose}
-      />
-      {choice === "other" && (
+      {!nothingFound && (
+        <SelectField
+          label="Platform schema"
+          value={choice === "other" ? OTHER : schemaUrl}
+          options={schemaOptions(matches)}
+          onChange={choose}
+        />
+      )}
+      {(nothingFound || choice === "other") && (
         <TextField
-          label="Schema URL"
+          label={nothingFound ? "Schema URL (optional)" : "Schema URL"}
           value={schemaUrl}
           placeholder="https://www.schemastore.org/circleciconfig.json"
-          onChange={onSchemaUrlChange}
+          invalid={notAddress ? "Not a web address (http or https)" : undefined}
+          onChange={typeUrl}
         />
       )}
       {error && (
