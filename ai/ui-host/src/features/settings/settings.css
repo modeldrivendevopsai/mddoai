@@ -1,0 +1,312 @@
+/* The LLM settings screen: the model chain and the keys. It belongs to
+   neither mode, so its band is neutral, not blue or purple. */
+
+/* The app has no global box-sizing reset, and the shell clips overflow. */
+.mdd-settings,
+.mdd-settings *,
+.mdd-settings *::before,
+.mdd-settings *::after {
+  box-sizing: border-box;
+}
+
+.mdd-settings {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.mdd-settings__band {
+  display: flex;
+  align-items: center;
+  padding: var(--space-4) var(--space-6);
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.mdd-settings__band h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  color: var(--neutral-950);
+}
+
+.mdd-settings__body {
+  width: 100%;
+  max-width: var(--screen-body-max-width);
+  margin: 0 auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.mdd-settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.mdd-settings__section-title,
+.mdd-settings__subtitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  color: var(--neutral-950);
+}
+.mdd-settings__section-title {
+  font-size: var(--text-md);
+}
+.mdd-settings__subtitle {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.mdd-settings__intro,
+.mdd-settings__hint,
+.mdd-settings__warning,
+.mdd-settings__error,
+.mdd-settings__success {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.mdd-settings__intro,
+.mdd-settings__hint {
+  color: var(--text-muted);
+}
+.mdd-settings__warning {
+  padding: var(--space-2) var(--space-3);
+  color: var(--warning-700);
+  background: var(--warning-100);
+  border-radius: var(--radius-md);
+}
+.mdd-settings__error {
+  color: var(--danger-500);
+}
+.mdd-settings__success {
+  color: var(--success-strong);
+}
+
+.mdd-settings__mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* Tables: the chain and the keys. */
+.mdd-settings__table-wrap {
+  overflow-x: auto;
+}
+.mdd-settings__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.mdd-settings__table th,
+.mdd-settings__table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--neutral-800);
+  font-weight: 400;
+}
+.mdd-settings__table thead th {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--neutral-600);
+  border-bottom-color: var(--border-default);
+}
+.mdd-settings__table tbody th {
+  font-weight: 500;
+  color: var(--neutral-950);
+}
+/* A switched-off entry stays in its place, greyed out. */
+.mdd-settings__table tbody tr.is-off th,
+.mdd-settings__table tbody tr.is-off td:not(.mdd-settings__actions) {
+  color: var(--text-faint);
+}
+
+.mdd-settings__position {
+  width: 1%;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--neutral-500);
+}
+
+.mdd-settings__hint-chars {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.mdd-settings__check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.mdd-settings__check-error {
+  max-width: 48ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--danger-500);
+}
+
+.mdd-settings__actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.mdd-settings__actions > * + * {
+  margin-left: var(--space-2);
+}
+.mdd-settings__confirm,
+.mdd-settings__inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.mdd-settings__icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  vertical-align: middle;
+  color: var(--neutral-700);
+  background: none;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.mdd-settings__icon-button:hover:not(:disabled) {
+  background: var(--surface-sunken);
+}
+.mdd-settings__icon-button:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+/* On/off: a small switch with its word beside it, so it is not colour alone. */
+.mdd-settings__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--neutral-600);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.mdd-settings__switch:disabled {
+  cursor: not-allowed;
+}
+.mdd-settings__switch-knob {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  background: var(--neutral-300);
+  border-radius: var(--radius-pill);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.mdd-settings__switch-knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  background: var(--surface-card);
+  border-radius: 50%;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.mdd-settings__switch.is-on {
+  color: var(--neutral-950);
+}
+.mdd-settings__switch.is-on .mdd-settings__switch-knob {
+  background: var(--success-500);
+}
+.mdd-settings__switch.is-on .mdd-settings__switch-knob::after {
+  transform: translateX(12px);
+}
+
+/* Forms: add a key, add a model to the chain. */
+.mdd-settings__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.mdd-settings__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.mdd-settings__field--wide {
+  flex: 2 1 320px;
+}
+.mdd-settings__field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.mdd-settings__field-hint {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.mdd-settings__input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--text-strong);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+.mdd-settings__input.mdd-settings__mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.mdd-settings__input--sm {
+  width: 220px;
+  height: 32px;
+}
+.mdd-settings__input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: var(--ring-brand);
+}
+/* The button lines up with the inputs, under the labels. */
+.mdd-settings__form-actions {
+  align-self: flex-start;
+  padding-top: 25px;
+}
+.mdd-settings__form-message {
+  flex-basis: 100%;
+}
+
+.mdd-settings__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mdd-settings__switch:focus-visible,
+.mdd-settings__icon-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

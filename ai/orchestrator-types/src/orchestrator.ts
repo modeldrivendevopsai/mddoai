@@ -284,8 +284,13 @@ export interface MessageResponse {
   status: "accepted"
 }
 
+// One entry of ai-layer's model chain, for the chat's model picker. `name` is
+// the entry's id, what a request names to use it; `label` is what a person
+// reads: the key's name and the model. `tier` is the provider, and
+// `available` is whether the entry is switched on.
 export interface Provider {
   name: string
+  label: string
   tier: string
   available: boolean
 }
@@ -412,4 +417,38 @@ export interface AttemptDetail {
   result: Record<string, unknown>
   prompt: Record<string, string> | null
   prompt_version: string | null
+}
+
+// --- LLM settings: keys and the model chain --------------------------------
+// ai-layer's own shapes (see its routes/settings.py), passed through the
+// orchestrator's /settings/* unchanged. No shape ever carries a secret.
+
+// A provider key. `hint` is the secret's last few characters, empty for a
+// secret too short to show any of.
+export interface ApiKey {
+  id: string
+  provider: string
+  label: string
+  added_by: string
+  hint: string
+  created_at: string
+}
+
+// One entry of the chain ai-layer tries from top to bottom: a model, and the
+// key it is called with. `position` counts from 0, the top.
+export interface ChainEntry {
+  id: string
+  key_id: string
+  model: string
+  enabled: boolean
+  position: number
+  key_label: string
+  provider: string
+  hint: string
+}
+
+// The answer to one tiny real call through a model and key.
+export interface EntryCheck {
+  ok: boolean
+  error?: string
 }

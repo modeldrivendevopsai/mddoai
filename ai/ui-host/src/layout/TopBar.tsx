@@ -1,11 +1,14 @@
 import { Link } from 'react-router-dom';
+import { Icon } from 'design-system';
 import { ROUTES } from '../config/routes.config';
+import { SETTINGS_COPY } from '../config/settings.config';
 import './top-bar.css';
 
 /**
  * TopBar — persistent header, identical on every page. No page-specific
  * content lives here; if a page needs breadcrumbs/actions in the header,
  * pass them in as children/props rather than special-casing routes here.
+ * Its one link besides home is the LLM settings, which every mode relies on.
  */
 export function TopBar() {
   return (
@@ -38,6 +41,10 @@ export function TopBar() {
           />
         </svg>
         <span className="mdd-topbar__wordmark">MDDOAI</span>
+      </Link>
+      <Link to={ROUTES.settings} className="mdd-topbar__link">
+        <Icon name="Settings" size={16} />
+        {SETTINGS_COPY.openSettings}
       </Link>
     </header>
   );

@@ -1,7 +1,10 @@
 import type {
+  ApiKey,
   AttemptDetail,
   BrokenReference,
+  ChainEntry,
   DocsOptions,
+  EntryCheck,
   EventsResponse,
   ForkResponse,
   LearnedConstraintsUpdate,
@@ -532,4 +535,82 @@ export async function getAttempt(runId: string, stage: string, attempt: string):
   const res = await fetch(`/orchestrator-api/runs/${runId}/${stage}/${attempt}`)
   if (!res.ok) throw await errorFor("Attempt", res)
   return res.json()
+}
+
+// --- LLM settings: keys and the model chain ---------------------------------
+// The orchestrator passes /settings/* on to ai-layer, which rebuilds its
+// chain on every change, so the next LLM call uses it without a restart.
+
+const SETTINGS = "/orchestrator-api/settings"
+
+async function settingsCall<T>(label: string, path: string, method = "GET", body?: unknown): Promise<T> {
+  const res = await fetch(`${SETTINGS}/${path}`, {
+    method,
+    ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  })
+
+  if (!res.ok) {
+    throw await errorFor(label, res)
+  }
+
+  // A delete answers 204 with no body.
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+export async function listKeys(): Promise<ApiKey[]> {
+  return settingsCall("Keys", "keys")
+}
+
+export async function addKey(provider: string, label: string, secret: string): Promise<ApiKey> {
+  return settingsCall("Add key", "keys", "POST", { provider, label, secret })
+}
+
+// Renames a key or replaces its secret; a field left out stays as it is.
+export async function changeKey(keyId: string, change: { label?: string; secret?: string }): Promise<ApiKey> {
+  return settingsCall("Change key", `keys/${encodeURIComponent(keyId)}`, "PATCH", change)
+}
+
+// Also removes every chain entry that uses the key.
+export async function deleteKey(keyId: string): Promise<void> {
+  return settingsCall("Delete key", `keys/${encodeURIComponent(keyId)}`, "DELETE")
+}
+
+export async function listChain(): Promise<ChainEntry[]> {
+  return settingsCall("Chain", "chain")
+}
+
+// Adds an entry at the bottom of the chain. ai-layer makes one tiny real call
+// through it first and refuses it (422, with the provider's reason) if that fails.
+export async function addEntry(keyId: string, model: string): Promise<ChainEntry> {
+  return settingsCall("Add to chain", "chain", "POST", { key_id: keyId, model })
+}
+
+export async function changeEntry(entryId: string, change: { enabled?: boolean; model?: string }): Promise<ChainEntry> {
+  return settingsCall("Change entry", `chain/${encodeURIComponent(entryId)}`, "PATCH", change)
+}
+
+export async function deleteEntry(entryId: string): Promise<void> {
+  return settingsCall("Remove entry", `chain/${encodeURIComponent(entryId)}`, "DELETE")
+}
+
+// The new order lists every entry id exactly once, top first. Answers with the
+// whole chain in its new order.
+export async function reorderChain(entryIds: string[]): Promise<ChainEntry[]> {
+  return settingsCall("Reorder", "chain/order", "PUT", { entry_ids: entryIds })
+}
+
+// One tiny real call through this entry alone, with no fallback.
+export async function testChainEntry(entryId: string): Promise<EntryCheck> {
+  return settingsCall("Test", `chain/${encodeURIComponent(entryId)}/test`, "POST")
+}
+
+// Every provider LiteLLM supports.
+export async function getProviderTypes(): Promise<string[]> {
+  return settingsCall("Providers", "provider-types")
+}
+
+// Model names LiteLLM knows for one provider, as "<provider>/<model>"
+// suggestions; any model name is accepted.
+export async function getProviderModels(provider: string): Promise<string[]> {
+  return settingsCall("Models", `provider-types/${encodeURIComponent(provider)}/models`)
 }
