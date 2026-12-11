@@ -6,6 +6,7 @@ import { AddEntryForm } from '../features/settings/AddEntryForm';
 import { AddKeyForm } from '../features/settings/AddKeyForm';
 import { ChainList } from '../features/settings/ChainList';
 import { KeysList } from '../features/settings/KeysList';
+import { UsageList } from '../features/settings/UsageList';
 import { useSettings } from '../features/settings/useSettings';
 import { LoadError, LoadHint } from '../features/platforms/PlatformsFeedback';
 import '../features/settings/settings.css';
@@ -17,7 +18,7 @@ interface SettingsScreenProps {
 /**
  * SettingsScreen - the LLM keys and the chain every LLM call in the stack
  * goes through. The chain comes first, since it is what decides which model
- * answers; the keys it uses are below it. Every change applies to the next
+ * answers; how each entry has done comes next, then the keys it uses. Every change applies to the next
  * call, with no restart.
  */
 export default function SettingsScreen({ onBack }: SettingsScreenProps) {
@@ -48,6 +49,14 @@ export default function SettingsScreen({ onBack }: SettingsScreenProps) {
           <ChainList chain={chain} pending={pending} change={change} />
           <h3 className="mdd-settings__subtitle">{copy.addEntry.title}</h3>
           <AddEntryForm keys={keys} preferredKeyId={newKeyId} pending={pending} change={change} />
+        </section>
+
+        <section className="mdd-settings__section" aria-labelledby="mdd-settings-usage">
+          <h2 id="mdd-settings-usage" className="mdd-settings__section-title">
+            {copy.usage.title}
+          </h2>
+          <p className="mdd-settings__intro">{copy.usage.intro}</p>
+          <UsageList chain={chain} />
         </section>
 
         <section className="mdd-settings__section" aria-labelledby="mdd-settings-keys">

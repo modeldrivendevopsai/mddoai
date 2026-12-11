@@ -91,6 +91,39 @@ export const SETTINGS_COPY = {
     busy: 'Adding…',
   },
 
+  usage: {
+    title: 'Usage',
+    intro:
+      'Every try through each chain entry, including the ones the chain fell through. Rate limits are the free tiers saying "too many calls", and the next entry takes over.',
+    // The ranges offered, in hours; ai-layer keeps 30 days.
+    ranges: [
+      { hours: 24, label: 'Last 24 hours' },
+      { hours: 24 * 7, label: 'Last 7 days' },
+      { hours: 24 * 30, label: 'Last 30 days' },
+    ],
+    rangeLabel: 'Range',
+    refresh: 'Refresh',
+    total: (calls: number, rateLimited: number, failed: number) =>
+      `${calls} ${calls === 1 ? 'call' : 'calls'}, ${rateLimited} rate limited, ${failed} other ${failed === 1 ? 'failure' : 'failures'}.`,
+    empty: 'No calls in this range yet.',
+    loading: 'Loading the usage…',
+    loadFailed: 'Could not load the usage.',
+    removed: 'Removed from the chain',
+    columns: {
+      model: 'Model',
+      calls: 'Calls',
+      succeeded: 'Succeeded',
+      rateLimited: 'Rate limited',
+      authFailed: 'Key refused',
+      otherFailed: 'Other errors',
+      tokens: 'Tokens in / out',
+      latency: 'Avg time',
+      lastError: 'Last error',
+    },
+    seconds: (ms: number) => `${(ms / 1000).toFixed(1)} s`,
+    none: '–',
+  },
+
   loading: 'Loading the settings…',
   loadFailed: 'Could not load the settings.',
   actionFailed: 'That did not work. Try again.',

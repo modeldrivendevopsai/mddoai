@@ -452,3 +452,24 @@ export interface EntryCheck {
   ok: boolean
   error?: string
 }
+
+// One chain entry's calls over the range asked for (ai-layer's GET /usage).
+// Every try counts, including those the chain fell through. An entry removed
+// since still has its row, with `in_chain` false and no `key_label`.
+export interface UsageRow {
+  entry_id: string
+  model: string
+  calls: number
+  succeeded: number
+  rate_limited: number
+  auth_failed: number
+  other_failed: number
+  input_tokens: number
+  output_tokens: number
+  // Over the calls that succeeded; null when none did.
+  avg_latency_ms: number | null
+  last_error_at: string | null
+  last_error: string | null
+  key_label: string | null
+  in_chain: boolean
+}

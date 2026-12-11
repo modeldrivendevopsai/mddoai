@@ -310,3 +310,84 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* Usage: a range picker, a one-line total, and a table of counts. */
+.mdd-settings__usage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.mdd-settings__segmented {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+.mdd-settings__segmented button {
+  padding: var(--space-1) var(--space-3);
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--neutral-600);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.mdd-settings__segmented button[aria-pressed='true'] {
+  color: var(--neutral-950);
+  font-weight: 600;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-xs);
+}
+.mdd-settings__segmented button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.mdd-settings__usage-total {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--neutral-800);
+}
+.mdd-settings__usage .is-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mdd-settings__usage td.is-warning {
+  color: var(--warning-700);
+  font-weight: 600;
+}
+.mdd-settings__usage td.is-danger {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+.mdd-settings__usage-key {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.mdd-settings__usage-error {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mdd-settings__usage-when {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+/* The model column keeps its names on one line; the last error gives way. */
+.mdd-settings__usage tbody th {
+  min-width: 16rem;
+}
+.mdd-settings__usage-error .mdd-settings__check-error {
+  display: block;
+  max-width: 28ch;
+}
+/* Nine columns: a little less padding, so it fits beside the sidebar. */
+.mdd-settings__table.mdd-settings__usage th,
+.mdd-settings__table.mdd-settings__usage td {
+  padding: var(--space-3);
+}

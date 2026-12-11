@@ -7,7 +7,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { ApiKey, ChainEntry } from "orchestrator-types"
+import type { ApiKey, ChainEntry, UsageRow } from "orchestrator-types"
 import SettingsScreen from "./SettingsScreen"
 import * as orchestrator from "@/services/orchestrator.service"
 
@@ -34,6 +34,7 @@ vi.mock("@/services/orchestrator.service", () => ({
   testChainEntry: vi.fn(),
   getProviderTypes: vi.fn(),
   getProviderModels: vi.fn(),
+  getUsage: vi.fn(),
 }))
 
 afterEach(cleanup)
@@ -72,6 +73,25 @@ beforeEach(() => {
   vi.mocked(orchestrator.listChain).mockResolvedValue(CHAIN)
   vi.mocked(orchestrator.getProviderTypes).mockResolvedValue(["anthropic", "gemini", "groq"])
   vi.mocked(orchestrator.getProviderModels).mockResolvedValue(["gemini/gemini-2.5-flash"])
+  vi.mocked(orchestrator.getUsage).mockResolvedValue([])
+})
+
+const usage = (entry_id: string, model: string, counts: Partial<UsageRow> = {}): UsageRow => ({
+  entry_id,
+  model,
+  calls: 0,
+  succeeded: 0,
+  rate_limited: 0,
+  auth_failed: 0,
+  other_failed: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+  avg_latency_ms: null,
+  last_error_at: null,
+  last_error: null,
+  key_label: "Gemini free",
+  in_chain: true,
+  ...counts,
 })
 
 function renderScreen(onBack: () => void = () => undefined) {
@@ -190,7 +210,9 @@ describe("SettingsScreen", () => {
     vi.mocked(orchestrator.addKey).mockResolvedValue(added)
     renderScreen()
 
-    fireEvent.change(await screen.findByLabelText("Provider"), { target: { value: "anthropic" } })
+    // The providers come from LiteLLM; a value can only be picked once its option is there.
+    await screen.findByRole("option", { name: "anthropic" })
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "anthropic" } })
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Claude work " } })
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-secret-value" } })
     vi.mocked(orchestrator.listKeys).mockResolvedValue([GEMINI, GROQ, added])
@@ -240,5 +262,65 @@ describe("SettingsScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: /LLM settings/ }))
     expect(onBack).toHaveBeenCalled()
     await screen.findByText("gemini/gemini-3.1-flash-lite")
+  })
+
+  describe("usage", () => {
+    it("shows each entry's calls, rate limits and tokens in chain order, with a total", async () => {
+      vi.mocked(orchestrator.getUsage).mockResolvedValue([
+        usage("c_3", "groq/llama-3.3-70b", { calls: 2, succeeded: 2, input_tokens: 40, output_tokens: 9, avg_latency_ms: 800, key_label: "Groq" }),
+        usage("c_1", "gemini-3.1-flash-lite", {
+          calls: 5,
+          succeeded: 2,
+          rate_limited: 3,
+          input_tokens: 1200,
+          output_tokens: 300,
+          avg_latency_ms: 5428,
+          last_error_at: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+          last_error: "429 quota exceeded",
+        }),
+      ])
+      renderScreen()
+
+      const table = (await screen.findByText("Last error")).closest("table") as HTMLElement
+      const models = within(table).getAllByRole("rowheader").map((cell) => cell.textContent)
+      // Named as the chain names them, with their provider.
+      expect(models).toEqual(["gemini/gemini-3.1-flash-liteGemini free", "groq/llama-3.3-70bGroq"])
+      const top = within(table).getAllByRole("row")[1]
+      expect(within(top).getByText("1,200 / 300")).toBeTruthy()
+      expect(within(top).getByText("5.4 s")).toBeTruthy()
+      expect(within(top).getByText("429 quota exceeded")).toBeTruthy()
+      expect(within(top).getByText("5 minutes ago")).toBeTruthy()
+      expect(screen.getByText("7 calls, 3 rate limited, 0 other failures.")).toBeTruthy()
+      expect(orchestrator.getUsage).toHaveBeenCalledWith(24)
+    })
+
+    it("asks for the range picked, and again on Refresh", async () => {
+      renderScreen()
+
+      expect(await screen.findByText("No calls in this range yet.")).toBeTruthy()
+      fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }))
+      await waitFor(() => expect(orchestrator.getUsage).toHaveBeenLastCalledWith(168))
+      expect(screen.getByRole("button", { name: "Last 7 days" }).getAttribute("aria-pressed")).toBe("true")
+
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
+      await waitFor(() => expect(orchestrator.getUsage).toHaveBeenCalledTimes(3))
+    })
+
+    it("marks an entry removed from the chain since", async () => {
+      vi.mocked(orchestrator.getUsage).mockResolvedValue([
+        usage("c_gone", "openai/gpt-4o-mini", { calls: 1, other_failed: 1, key_label: null, in_chain: false }),
+      ])
+      renderScreen()
+
+      expect(await screen.findByText("Removed from the chain")).toBeTruthy()
+    })
+
+    it("says why the usage could not load without hiding the rest of the page", async () => {
+      vi.mocked(orchestrator.getUsage).mockRejectedValue(new Error("The LLM settings cannot be reached right now"))
+      renderScreen()
+
+      expect(await screen.findByText(/cannot be reached/)).toBeTruthy()
+      expect(screen.getByText("gemini/gemini-3.1-flash-lite")).toBeTruthy()
+    })
   })
 })

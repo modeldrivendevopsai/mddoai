@@ -8,6 +8,7 @@ import {
   getPlatforms,
   getProviderModels,
   getProviders,
+  getUsage,
   getRunEvolution,
   getRuns,
   previewPromptConstraints,
@@ -543,5 +544,14 @@ describe("LLM settings calls", () => {
 
     expect(await getProviderModels("gemini")).toEqual(["gemini/gemini-2.5-flash"])
     expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/provider-types/gemini/models", { method: "GET" })
+  })
+
+  it("getUsage asks for the range in hours", async () => {
+    const mockFetch = answer(200, [])
+    vi.stubGlobal("fetch", mockFetch)
+
+    await getUsage(168)
+
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/usage?hours=168", { method: "GET" })
   })
 })
