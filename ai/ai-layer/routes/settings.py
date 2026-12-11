@@ -2,13 +2,13 @@
 through the orchestrator. Every change rebuilds the router at once, so the
 next request uses the new chain without a restart. No response carries a
 secret; keys come back with only their last few characters as a hint."""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from router.entry_check import try_entry
 from router.key_store import NotFound
 from router.providers import known_providers, suggested_models
-from router.router import reload_chain, store
+from router.router import reload_chain, store, usage
 
 router = APIRouter()
 
@@ -149,3 +149,21 @@ def test_chain_entry(entry_id: str):
     except NotFound as e:
         raise _not_found(e)
     return try_entry(secret, entry["model"])
+
+
+# The ranges the Settings screen offers: a day, a week, the 30 days kept.
+_MAX_USAGE_HOURS = 30 * 24
+
+
+@router.get("/usage")
+def usage_summary(hours: int = Query(default=24, ge=1, le=_MAX_USAGE_HOURS)):
+    """Per chain entry over the last `hours`: calls, failures by type (rate
+    limit, auth, other), tokens, average latency and the latest error. Each
+    row carries the entry's current label and model; an entry deleted since
+    still shows, with its id only."""
+    labels = {e["id"]: e for e in store.list_chain()}
+    rows = []
+    for row in usage.summary(hours):
+        entry = labels.get(row["entry_id"])
+        rows.append({**row, "key_label": entry["key_label"] if entry else None, "in_chain": entry is not None})
+    return rows

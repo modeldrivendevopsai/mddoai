@@ -222,3 +222,18 @@ def test_check_passes_when_the_provider_answers():
 
     assert completion.call_args.kwargs["api_key"] == SECRET
     assert completion.call_args.kwargs["model"] == "groq/a"
+
+
+def test_usage_endpoint_names_each_entry(app):
+    client, router_module, settings = app
+    key = _add_key(client)
+    entry = _add_entry(client, settings, key["id"], "groq/a")
+    router_module.usage.record(entry["id"], "groq/a", ok=False, error_type="rate_limit", error="429")
+    router_module.usage.record("c_gone", "groq/old", ok=True)
+
+    rows = {r["entry_id"]: r for r in client.get("/usage?hours=24").json()}
+
+    assert rows[entry["id"]]["rate_limited"] == 1
+    assert rows[entry["id"]]["key_label"] == "Murad's key" and rows[entry["id"]]["in_chain"] is True
+    assert rows["c_gone"]["in_chain"] is False
+    assert client.get("/usage?hours=0").status_code == 422

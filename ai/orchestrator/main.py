@@ -250,7 +250,7 @@ def providers_endpoint():
 
 # The Settings screen's keys and chain, kept by ai-layer. Only these top-level
 # paths pass through, so this can't become a way to reach ai-layer's /chat.
-_SETTINGS_PATHS = {"keys", "chain", "provider-types"}
+_SETTINGS_PATHS = {"keys", "chain", "provider-types", "usage"}
 _AI_LAYER_UNAVAILABLE = "The LLM settings cannot be reached right now, try again shortly."
 
 
@@ -261,7 +261,8 @@ def settings_endpoint(path: str, request: Request, body: dict | None = Body(defa
     if path.split("/", 1)[0] not in _SETTINGS_PATHS:
         raise HTTPException(status_code=404, detail=f"No settings at '{path}'.")
     try:
-        status, content = ai_layer_client.settings_request(request.method, path, body)
+        query = f"?{request.url.query}" if request.url.query else ""
+        status, content = ai_layer_client.settings_request(request.method, f"{path}{query}", body)
     except httpx.HTTPError:
         raise HTTPException(status_code=502, detail=_AI_LAYER_UNAVAILABLE)
     if content is None:

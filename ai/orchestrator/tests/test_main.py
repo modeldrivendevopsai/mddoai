@@ -1112,3 +1112,11 @@ def test_settings_is_502_when_ai_layer_cannot_be_reached():
         response = client.get("/settings/keys")
 
     assert response.status_code == 502
+
+
+def test_settings_passes_the_query_string_on():
+    with patch.object(ai_layer_client, "settings_request", return_value=(200, [])) as passthrough:
+        response = client.get("/settings/usage?hours=168")
+
+    passthrough.assert_called_once_with("GET", "usage?hours=168", None)
+    assert response.status_code == 200

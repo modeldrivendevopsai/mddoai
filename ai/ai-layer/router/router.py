@@ -7,6 +7,7 @@ from .config import KEYS_DB_PATH, KEYS_ENCRYPTION_KEY, MODELS, _get_oauth_token
 from .entry_check import CLAUDE_LOGIN_FILE
 from .key_store import KeyStore
 from .logger import log_call, log_deployment_failure
+from .usage import UsageLog, error_type_of
 
 # Newer models drop support for request params older ones accepted (confirmed
 # for real: litellm itself rejects temperature=0 for claude-sonnet-5 client-side,
@@ -49,6 +50,49 @@ class NoChainConfigured(RuntimeError):
 
 
 store = KeyStore(KEYS_DB_PATH, KEYS_ENCRYPTION_KEY)
+usage = UsageLog(KEYS_DB_PATH)
+usage.prune()
+
+
+def _entry_and_latency(kwargs, start_time, end_time) -> tuple[str | None, int]:
+    # Each deployment's model_info id is its chain entry id (see reload_chain).
+    # A call with none, such as a key check, is not a chain call and isn't counted.
+    params = kwargs.get("litellm_params") or {}
+    entry_id = (params.get("model_info") or {}).get("id")
+    try:
+        latency_ms = int((end_time - start_time).total_seconds() * 1000)
+    except (TypeError, AttributeError):
+        latency_ms = 0
+    return entry_id, latency_ms
+
+
+def _record_success(kwargs, response, start_time, end_time):
+    entry_id, latency_ms = _entry_and_latency(kwargs, start_time, end_time)
+    if entry_id is None:
+        return
+    tokens = getattr(response, "usage", None)
+    usage.record(
+        entry_id, kwargs.get("model", ""), ok=True, latency_ms=latency_ms,
+        input_tokens=getattr(tokens, "prompt_tokens", 0), output_tokens=getattr(tokens, "completion_tokens", 0),
+    )
+
+
+def _record_failure(kwargs, response, start_time, end_time):
+    entry_id, latency_ms = _entry_and_latency(kwargs, start_time, end_time)
+    if entry_id is None:
+        return
+    exception = kwargs.get("exception")
+    error = str(exception) if exception is not None else "unknown error"
+    api_key = kwargs.get("api_key") or (kwargs.get("litellm_params") or {}).get("api_key")
+    if api_key:
+        error = error.replace(api_key, "[key]")
+    usage.record(entry_id, kwargs.get("model", ""), ok=False, error_type=error_type_of(exception), error=error, latency_ms=latency_ms)
+
+
+# Plain-function callbacks: LiteLLM calls these for every attempt the Router
+# makes, fallbacks included, on its own logging thread.
+litellm.success_callback = [_record_success]
+litellm.failure_callback = [_record_failure]
 
 
 def _env_models_for_import() -> list[dict]:
@@ -97,7 +141,11 @@ def reload_chain() -> None:
                 continue  # the login file is missing or unreadable right now
             if key.startswith(_OAUTH_TOKEN_PREFIX):
                 oauth_models.add(e["model"].split("/", 1)[-1])
-            deployments.append({"model_name": e["id"], "litellm_params": _litellm_params({"model": e["model"], "key": key})})
+            deployments.append({
+                "model_name": e["id"],
+                "litellm_params": _litellm_params({"model": e["model"], "key": key}),
+                "model_info": {"id": e["id"]},
+            })
         names = [d["model_name"] for d in deployments]
         _router = Router(
             model_list=deployments,

@@ -55,6 +55,7 @@ curl http://localhost:8000/providers
 | `PATCH /chain/{id}`, `DELETE /chain/{id}` | switch on or off (`enabled`), change `model`; remove |
 | `PUT /chain/order` | the whole new order, `{"entry_ids": [...]}`, every entry exactly once |
 | `POST /chain/{id}/test` | one-token check through that entry alone: `{"ok": true}` or `{"ok": false, "error": "..."}` |
+| `GET /usage?hours=24` | per chain entry over the last `hours` (1 to 720): calls, successes, rate-limit / auth / other failures, tokens, average latency, the latest error. Every attempt counts, fallbacks included; rows older than 30 days are pruned on startup |
 
 **POST /chat** — send a message and get a response. Also supports tool/function calling, so it can serve as the transport for other services (like `orchestrator`) that need an LLM to choose between tools rather than just returning text.
 
