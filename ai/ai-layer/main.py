@@ -1,9 +1,10 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from router.config import AVAILABLE, MODELS
-from router.router import AUTO, chat
+from routes.settings import router as settings_router
+from router.router import AUTO, NoChainConfigured, chain_names, chat, reload_chain, store  # noqa: F401 (reload_chain: used by tests)
 
 app = FastAPI(title="MDDOAI AI Layer")
+app.include_router(settings_router)
 
 
 class ChatRequest(BaseModel):
@@ -21,12 +22,14 @@ class ChatResponse(BaseModel):
 
 
 class Provider(BaseModel):
+    # One chain entry. `name` is the entry's id, what /chat's `model` names to
+    # start the chain there; `label` is for people.
     name: str
+    label: str
+    # The LiteLLM provider, such as groq. Kept under this name for existing callers.
     tier: str
-    # False when this provider has no API key configured (see MODELS in
-    # router/config.py) — listed so a caller can show every provider this
-    # deployment knows about, not just the ones currently usable, but shouldn't
-    # be selected for /chat while False (see chat_endpoint's AVAILABLE check).
+    # False for an entry that is switched off: listed so a UI can show the
+    # whole chain, but /chat refuses to start from it.
     available: bool
 
 
@@ -37,12 +40,21 @@ def health():
 
 @app.get("/providers", response_model=list[Provider])
 def providers():
-    return [{"name": m["name"], "tier": m["tier"], "available": bool(m["key"])} for m in MODELS]
+    callable_now = set(chain_names())
+    return [
+        {
+            "name": e["id"],
+            "label": f"{e['key_label']} · {e['model']}",
+            "tier": e["provider"],
+            "available": e["id"] in callable_now,
+        }
+        for e in store.list_chain()
+    ]
 
 
 @app.post("/chat", response_model=ChatResponse)
 def chat_endpoint(request: ChatRequest):
-    valid_names = {m["name"] for m in AVAILABLE}
+    valid_names = set(chain_names())
     if request.model is not None and request.model != AUTO and request.model not in valid_names:
         raise HTTPException(
             status_code=400,
@@ -65,5 +77,7 @@ def chat_endpoint(request: ChatRequest):
                 for tc in message.tool_calls
             ]
         return {"content": message.content, "model": response.model, "tool_calls": tool_calls}
+    except NoChainConfigured as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

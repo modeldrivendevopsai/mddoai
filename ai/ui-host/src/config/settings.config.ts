@@ -1,0 +1,131 @@
+/**
+ * The copy of the LLM settings screen, as data: the provider keys, and the
+ * chain of models ai-layer tries from top to bottom.
+ */
+export const SETTINGS_COPY = {
+  title: 'LLM settings',
+  backHint: 'Back to the start screen',
+  // The top bar's way in, on every screen.
+  openSettings: 'LLM settings',
+
+  chain: {
+    title: 'Model chain',
+    intro:
+      'Every LLM call tries these from the top. When one fails, the next one is tried. Changes apply to the next call, with no restart.',
+    empty: 'The chain is empty, so every LLM call fails. Add a model below.',
+    allOff: 'Every entry is switched off, so every LLM call fails. Switch one on.',
+    columns: {
+      position: '#',
+      model: 'Model',
+      key: 'Key',
+      status: 'Status',
+      actions: 'Actions',
+    },
+    on: 'On',
+    off: 'Off',
+    // The on/off switch's name; On or Off beside it is its state.
+    use: (model: string) => `Use ${model}`,
+    moveUp: (model: string) => `Move ${model} up`,
+    moveDown: (model: string) => `Move ${model} down`,
+    test: 'Test',
+    testing: 'Testing…',
+    testOf: (model: string) => `Test ${model}`,
+    works: 'Works',
+    failed: 'Failed',
+    remove: 'Remove',
+    removeOf: (model: string) => `Remove ${model} from the chain`,
+    confirmRemove: 'Remove from the chain?',
+    confirmYes: 'Remove',
+    confirmNo: 'Keep',
+  },
+
+  addEntry: {
+    title: 'Add a model to the chain',
+    key: 'Key',
+    chooseKey: 'Choose a key',
+    model: 'Model',
+    modelPlaceholder: 'provider/model, e.g. gemini/gemini-2.5-flash',
+    modelHint: 'Pick a suggestion or type any model name the provider offers.',
+    submit: 'Add to chain',
+    // ai-layer makes one tiny real call before it adds the entry.
+    busy: 'Testing the model…',
+    noKeys: 'Add a key first, below.',
+    added: (model: string) => `${model} was added at the bottom of the chain.`,
+  },
+
+  keys: {
+    title: 'Keys',
+    intro: 'Keys are stored encrypted. Only their last characters are ever shown.',
+    empty: 'No key yet. Add one below.',
+    columns: {
+      label: 'Name',
+      provider: 'Provider',
+      hint: 'Key',
+      usedBy: 'In chain',
+      actions: 'Actions',
+    },
+    // A secret too short to show any of.
+    noHint: 'hidden',
+    usedBy: (count: number) => (count === 0 ? 'Not used' : count === 1 ? '1 entry' : `${count} entries`),
+    replace: 'Replace key',
+    replaceOf: (label: string) => `Replace key of ${label}`,
+    newSecret: 'New key',
+    save: 'Save',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    deleteOf: (label: string) => `Delete ${label}`,
+    confirmDelete: (count: number) =>
+      count === 0 ? 'Delete this key?' : `Delete this key and its ${count === 1 ? 'chain entry' : `${count} chain entries`}?`,
+    confirmYes: 'Delete',
+    confirmNo: 'Keep',
+  },
+
+  addKey: {
+    title: 'Add a key',
+    provider: 'Provider',
+    chooseProvider: 'Choose a provider',
+    label: 'Name',
+    labelPlaceholder: 'e.g. Gemini free tier',
+    secret: 'API key',
+    submit: 'Add key',
+    busy: 'Adding…',
+  },
+
+  usage: {
+    title: 'Usage',
+    intro:
+      'Every try through each chain entry, including the ones the chain fell through. Rate limits are the free tiers saying "too many calls", and the next entry takes over.',
+    // The ranges offered, in hours; ai-layer keeps 30 days.
+    ranges: [
+      { hours: 24, label: 'Last 24 hours' },
+      { hours: 24 * 7, label: 'Last 7 days' },
+      { hours: 24 * 30, label: 'Last 30 days' },
+    ],
+    rangeLabel: 'Range',
+    refresh: 'Refresh',
+    total: (calls: number, rateLimited: number, failed: number) =>
+      `${calls} ${calls === 1 ? 'call' : 'calls'}, ${rateLimited} rate limited, ${failed} other ${failed === 1 ? 'failure' : 'failures'}.`,
+    empty: 'No calls in this range yet.',
+    loading: 'Loading the usage…',
+    loadFailed: 'Could not load the usage.',
+    removed: 'Removed from the chain',
+    columns: {
+      model: 'Model',
+      calls: 'Calls',
+      succeeded: 'Succeeded',
+      rateLimited: 'Rate limited',
+      authFailed: 'Key refused',
+      otherFailed: 'Other errors',
+      tokens: 'Tokens in / out',
+      latency: 'Avg time',
+      lastError: 'Last error',
+    },
+    seconds: (ms: number) => `${(ms / 1000).toFixed(1)} s`,
+    none: '–',
+  },
+
+  loading: 'Loading the settings…',
+  loadFailed: 'Could not load the settings.',
+  actionFailed: 'That did not work. Try again.',
+  retry: 'Try again',
+} as const;

@@ -53,8 +53,28 @@ MODELS = [
     {"name": "groq-oss-120b",      "model": os.getenv("GROQ_MODEL", "groq/openai/gpt-oss-120b"),             "key": os.getenv("GROQ_API_KEY"),      "tier": "free"},
     {"name": "mistral-small",      "model": os.getenv("MISTRAL_SMALL_MODEL", "mistral/mistral-small-latest"), "key": os.getenv("MISTRAL_API_KEY"),   "tier": "free"},
     # Claude Pro/Max subscription — token from env or ~/.claude/.credentials.json
-    {"name": "claude-subscription","model": os.getenv("CLAUDE_SUBSCRIPTION_MODEL", "anthropic/claude-haiku-4-5"), "key": _get_oauth_token(),        "tier": "subscription"},
+    # from_login_file: the token came from ~/.claude/.credentials.json, not the env var,
+    # so the store keeps a pointer to that file rather than a copy that goes stale hourly.
+    {"name": "claude-subscription","model": os.getenv("CLAUDE_SUBSCRIPTION_MODEL", "anthropic/claude-haiku-4-5"), "key": _get_oauth_token(),        "tier": "subscription",
+     "from_login_file": not os.getenv("CLAUDE_CODE_OAUTH_TOKEN")},
     {"name": "claude",             "model": os.getenv("CLAUDE_MODEL", "anthropic/claude-sonnet-4-6"),        "key": os.getenv("ANTHROPIC_API_KEY"), "tier": "commercial"},
 ]
 
 AVAILABLE = [m for m in MODELS if m["key"]]
+
+
+# Where the key and chain store lives, and the key its secrets are encrypted
+# with. Both required: the store replaces .env as the place provider keys live,
+# and MODELS above is only read once, to fill an empty store on first start.
+# Make an encryption key with:
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Losing it means re-entering every key.
+def _required(name: str) -> str:
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"{name} is not set. See .env.example.")
+    return value
+
+
+KEYS_DB_PATH = Path(_required("AI_LAYER_DATA_DIR")) / "keys.db"
+KEYS_ENCRYPTION_KEY = _required("MDDOAI_KEYS_ENCRYPTION_KEY")

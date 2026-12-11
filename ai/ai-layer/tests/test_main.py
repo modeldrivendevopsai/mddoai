@@ -16,8 +16,6 @@ Tests verify:
 Orchestrator's endpoints (/start, /rerun/{stage_id}, /judge, /review/{stage_id}) now live
 in the standalone orchestrator service — see orchestrator/tests/test_main.py.
 """
-import importlib
-import os
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -49,60 +47,66 @@ def test_health():
     assert response.json() == {"status": "ok"}
 
 
-def test_providers_lists_every_model_not_just_available_ones():
+def test_providers_lists_every_chain_entry_in_order():
     response = client.get("/providers")
     assert response.status_code == 200
-    names = {p["name"] for p in response.json()}
-    assert names == {m["name"] for m in main.MODELS}
+    assert [p["name"] for p in response.json()] == [e["id"] for e in main.store.list_chain()]
 
 
-def test_providers_reports_available_true_for_every_env_var_backed_key():
-    # conftest.py fakes GOOGLE/MISTRAL/CEREBRAS/GROQ/ANTHROPIC_API_KEY, so these
-    # four should report available=True regardless of the host machine's real
-    # state. claude-subscription is deliberately not asserted here — its key
-    # comes from CLAUDE_CODE_OAUTH_TOKEN or a real ~/.claude/.credentials.json
-    # (see router/config.py's _get_oauth_token), neither of which conftest fakes,
-    # so its availability legitimately depends on the machine running the test.
-    response = client.get("/providers")
-    by_name = {p["name"]: p["available"] for p in response.json()}
-    assert by_name["gemini-flash"] is True
-    assert by_name["gemini-3.1-flash-lite"] is True
-    assert by_name["mistral-small"] is True
-    assert by_name["cerebras-120b"] is True
-    assert by_name["groq-oss-120b"] is True
-    assert by_name["claude"] is True
+def test_providers_were_imported_from_env_keys_on_first_start():
+    # conftest.py fakes GOOGLE/MISTRAL/CEREBRAS/GROQ/ANTHROPIC_API_KEY, so the
+    # first start imports an entry for each of their models, all switched on.
+    # The Claude subscription is not asserted: it depends on the machine's ~/.claude.
+    by_provider = {}
+    for p in client.get("/providers").json():
+        by_provider.setdefault(p["tier"], []).append(p["available"])
+    for provider in ("gemini", "mistral", "cerebras", "groq"):
+        assert by_provider.get(provider) and all(by_provider[provider]), provider
+    assert any(p["label"].startswith("claude (imported") for p in client.get("/providers").json())
 
 
 def test_second_gemini_model_is_tried_right_after_the_first():
-    # Each Gemini model has its own per-minute budget, so the second one is placed
-    # before any other provider: a rate-limited first model falls to it first.
-    names = [m["name"] for m in main.MODELS]
-    assert names[:2] == ["gemini-flash", "gemini-3.1-flash-lite"]
+    # Each Gemini model has its own per-minute budget, so the import places the
+    # second one before any other provider, and both share one key.
+    chain = main.store.list_chain()
+    assert [e["model"].split("/")[0] for e in chain[:2]] == ["gemini", "gemini"]
+    assert chain[0]["key_id"] == chain[1]["key_id"]
 
 
-def test_providers_reports_available_false_for_a_provider_missing_its_key():
-    # Saves/restores os.environ around the reload, same pattern as
-    # test_oauth_full.py's reload_config, so this test's env change never
-    # leaks into any test that runs after it.
-    saved = os.environ.get("GROQ_API_KEY")
-    os.environ.pop("GROQ_API_KEY", None)
+def test_switched_off_entry_is_listed_unavailable_and_refused_by_chat():
+    entry = main.store.list_chain()[0]
+    main.store.update_entry(entry["id"], enabled=False)
+    main.reload_chain()
     try:
-        reload_router_modules()
-        with patch("dotenv.load_dotenv"):  # a real ai-layer/.env would refill the popped key
-            # `import main` alone would return the already-cached module object
-            # without re-running its top-level `from router.config import ...`;
-            # reload() re-executes it so main.MODELS/AVAILABLE actually refresh.
-            importlib.reload(main)
-
-        response = TestClient(main.app).get("/providers")
-        by_name = {p["name"]: p["available"] for p in response.json()}
-        assert by_name["groq-oss-120b"] is False
-        assert by_name["gemini-flash"] is True  # unaffected providers stay available
+        by_name = {p["name"]: p["available"] for p in client.get("/providers").json()}
+        assert by_name[entry["id"]] is False
+        assert entry["id"] not in main.chain_names()
+        with patch.object(main, "chat") as mock_chat:
+            response = client.post(
+                "/chat", json={"messages": [{"role": "user", "content": "hi"}], "model": entry["id"]}
+            )
+        assert response.status_code == 400
+        mock_chat.assert_not_called()
     finally:
-        if saved is not None:
-            os.environ["GROQ_API_KEY"] = saved
-        reload_router_modules()
-        importlib.reload(main)  # restores the shared module/client the rest of this file uses
+        main.store.update_entry(entry["id"], enabled=True)
+        main.reload_chain()
+
+
+def test_reorder_takes_effect_without_restart():
+    ids = [e["id"] for e in main.store.list_chain()]
+    main.store.reorder(ids[::-1])
+    main.reload_chain()
+    try:
+        assert main.chain_names()[0] == ids[-1]
+    finally:
+        main.store.reorder(ids)
+        main.reload_chain()
+
+
+def test_chat_is_503_when_chain_is_empty():
+    with patch.object(main, "chat", side_effect=main.NoChainConfigured("No LLM keys are in the chain.")):
+        response = client.post("/chat", json={"messages": [{"role": "user", "content": "hi"}]})
+    assert response.status_code == 503
 
 
 def test_chat_returns_content_and_model_on_success():
