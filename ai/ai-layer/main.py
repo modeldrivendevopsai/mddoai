@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from routes.settings import router as settings_router
-from router.router import AUTO, NoChainConfigured, chain_names, chat, reload_chain, store  # noqa: F401 (reload_chain: used by tests)
+from router.router import NoChainConfigured, chain_names, chat, reload_chain, store  # noqa: F401 (reload_chain: used by tests)
 
 app = FastAPI(title="MDDOAI AI Layer")
 app.include_router(settings_router)
@@ -54,12 +54,9 @@ def providers():
 
 @app.post("/chat", response_model=ChatResponse)
 def chat_endpoint(request: ChatRequest):
-    valid_names = set(chain_names())
-    if request.model is not None and request.model != AUTO and request.model not in valid_names:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown model '{request.model}'. Valid options: {sorted(valid_names)} or '{AUTO}'.",
-        )
+    # A model that is not in the chain now, such as an entry switched off or
+    # removed after a run picked it, or a model name saved before the chain
+    # existed, runs the whole chain like "auto" (see chat()), so the run goes on.
     kwargs = {}
     if request.tools is not None:
         kwargs["tools"] = request.tools

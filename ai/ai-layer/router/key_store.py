@@ -84,10 +84,31 @@ def _provider_of(model: str) -> str:
     return model.split("/", 1)[0]
 
 
+def _without_secret(row: sqlite3.Row) -> dict:
+    return {k: row[k] for k in row.keys() if k != "secret"}
+
+
+def _check_provider(db: sqlite3.Connection, key_id: str, model: str) -> None:
+    # A key works only with its own provider's models: a groq model sent with an
+    # openai key fails on every call, so it is refused before it reaches the chain.
+    row = db.execute("SELECT provider FROM keys WHERE id = ?", (key_id,)).fetchone()
+    if row is None:
+        raise NotFound(f"No key with id '{key_id}'.")
+    if _provider_of(model) != row[0]:
+        raise ValueError(
+            f"This is a {row[0]} key, so the model must be a {row[0]} one, starting with '{row[0]}/'."
+        )
+
+
 class KeyStore:
     def __init__(self, db_path: Path, encryption_key: str):
         self._db_path = Path(db_path)
-        self._fernet = Fernet(encryption_key.encode())
+        try:
+            self._fernet = Fernet(encryption_key.encode())
+        except ValueError as e:
+            raise RuntimeError(
+                "MDDOAI_KEYS_ENCRYPTION_KEY is not a valid key. See .env.example for how to make one."
+            ) from e
         # sqlite3 connections are opened per call; the lock keeps a
         # read-modify-write (like reordering) from interleaving with another.
         self._lock = threading.Lock()
@@ -116,20 +137,20 @@ class KeyStore:
         return self.get_key(key_id)
 
     def get_key(self, key_id: str) -> dict:
-        with closing(self._connect()) as db:
-            row = db.execute(
-                "SELECT id, provider, label, added_by, hint, created_at FROM keys WHERE id = ?", (key_id,)
-            ).fetchone()
-        if row is None:
+        key = next((k for k in self.list_keys() if k["id"] == key_id), None)
+        if key is None:
             raise NotFound(f"No key with id '{key_id}'.")
-        return dict(row)
+        return key
 
     def list_keys(self) -> list[dict]:
+        """Every key, without its secret. `readable` is False for a key saved
+        under another MDDOAI_KEYS_ENCRYPTION_KEY: it stays listed so its secret
+        can be replaced, and the router leaves its entries out."""
         with closing(self._connect()) as db:
             rows = db.execute(
-                "SELECT id, provider, label, added_by, hint, created_at FROM keys ORDER BY created_at, id"
+                "SELECT id, provider, label, added_by, hint, created_at, secret FROM keys ORDER BY created_at, id"
             ).fetchall()
-        return [dict(r) for r in rows]
+        return [{**_without_secret(r), "readable": self._readable(r["secret"])} for r in rows]
 
     def update_key(self, key_id: str, *, label: str | None = None, secret: str | None = None) -> dict:
         if secret == "":
@@ -159,8 +180,7 @@ class KeyStore:
         """Adds a chain entry. position counts from 0; None puts it at the bottom."""
         entry_id = _new_id("c")
         with self._lock, closing(self._connect()) as db, db:
-            if db.execute("SELECT 1 FROM keys WHERE id = ?", (key_id,)).fetchone() is None:
-                raise NotFound(f"No key with id '{key_id}'.")
+            _check_provider(db, key_id, model)
             ids = [r["id"] for r in db.execute("SELECT id FROM chain_entries ORDER BY position")]
             at = len(ids) if position is None else max(0, min(position, len(ids)))
             db.execute(
@@ -182,15 +202,20 @@ class KeyStore:
         with closing(self._connect()) as db:
             rows = db.execute(
                 "SELECT c.id, c.key_id, c.model, c.enabled, c.position, k.label AS key_label,"
-                " k.provider, k.hint FROM chain_entries c JOIN keys k ON k.id = c.key_id"
+                " k.provider, k.hint, k.secret FROM chain_entries c JOIN keys k ON k.id = c.key_id"
                 " ORDER BY c.position"
             ).fetchall()
-        return [{**dict(r), "enabled": bool(r["enabled"])} for r in rows]
+        return [
+            {**_without_secret(r), "enabled": bool(r["enabled"]), "readable": self._readable(r["secret"])} for r in rows
+        ]
 
     def update_entry(self, entry_id: str, *, enabled: bool | None = None, model: str | None = None) -> dict:
         with self._lock, closing(self._connect()) as db, db:
-            if db.execute("SELECT 1 FROM chain_entries WHERE id = ?", (entry_id,)).fetchone() is None:
+            row = db.execute("SELECT key_id FROM chain_entries WHERE id = ?", (entry_id,)).fetchone()
+            if row is None:
                 raise NotFound(f"No chain entry with id '{entry_id}'.")
+            if model is not None:
+                _check_provider(db, row["key_id"], model)
             if enabled is not None:
                 db.execute("UPDATE chain_entries SET enabled = ? WHERE id = ?", (int(enabled), entry_id))
             if model is not None:
@@ -214,13 +239,26 @@ class KeyStore:
         return self.list_chain()
 
     def enabled_chain(self) -> list[dict]:
-        """The enabled entries, top to bottom, each with its decrypted api_key: what the router is built from."""
+        """The enabled entries, top to bottom, each with its decrypted api_key: what the router is built from.
+        An entry whose key can't be decrypted is left out, so a changed
+        MDDOAI_KEYS_ENCRYPTION_KEY costs those entries, not the whole service."""
         with closing(self._connect()) as db:
             rows = db.execute(
                 "SELECT c.id, c.model, k.secret FROM chain_entries c JOIN keys k ON k.id = c.key_id"
                 " WHERE c.enabled = 1 ORDER BY c.position"
             ).fetchall()
-        return [{"id": r["id"], "model": r["model"], "api_key": self._decrypt(r["secret"])} for r in rows]
+        chain = []
+        for r in rows:
+            try:
+                chain.append({"id": r["id"], "model": r["model"], "api_key": self._decrypt(r["secret"])})
+            except SecretUnreadable:
+                print(f"Chain entry {r['id']} ({r['model']}) is skipped: its key can't be decrypted. Replace it in Settings.")
+        return chain
+
+    def check_entry(self, key_id: str, model: str) -> None:
+        """Raises NotFound or ValueError if this key can't back an entry for this model."""
+        with closing(self._connect()) as db:
+            _check_provider(db, key_id, model)
 
     def secret_for(self, key_id: str) -> str:
         """One key's decrypted secret, for checking it. Never sent to a caller."""
@@ -274,12 +312,19 @@ class KeyStore:
 
     # Internals
 
+    def _readable(self, token: bytes) -> bool:
+        try:
+            self._fernet.decrypt(token)
+        except InvalidToken:
+            return False
+        return True
+
     def _decrypt(self, token: bytes) -> str:
         try:
             return self._fernet.decrypt(token).decode()
         except InvalidToken as e:
             raise SecretUnreadable(
-                "A stored key can't be decrypted. MDDOAI_KEYS_ENCRYPTION_KEY is not the one it was saved with."
+                "This key was saved under a different MDDOAI_KEYS_ENCRYPTION_KEY, so it can't be read. Replace it under Keys."
             ) from e
 
     @staticmethod

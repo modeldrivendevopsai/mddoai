@@ -219,6 +219,8 @@ def chat(messages: list[dict], model: str | None = None, **kwargs):
     if router is None or not names:
         raise NoChainConfigured("No LLM keys are in the chain. Add a key in Settings.")
     requested_a_specific_entry = model is not None and model != AUTO and model in names
+    if model is not None and model != AUTO and not requested_a_specific_entry:
+        print(f"Model '{model}' is not in the chain now; running the whole chain instead.")
     starting_model = model if requested_a_specific_entry else names[0]
     if "temperature" in kwargs and starting_model in _confirmed_no_temperature:
         kwargs = {k: v for k, v in kwargs.items() if k != "temperature"}

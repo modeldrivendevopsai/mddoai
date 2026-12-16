@@ -4,7 +4,7 @@ import type { ChainEntry, EntryCheck } from 'orchestrator-types';
 import { changeEntry, deleteEntry, reorderChain, testChainEntry } from '@/services/orchestrator.service';
 import { SETTINGS_COPY } from '../../config/settings.config';
 import { messageOf } from '../platforms/messageOf';
-import { KeyHint } from './KeyHint';
+import { KeyHint, Unreadable } from './KeyHint';
 
 interface ChainListProps {
   chain: ChainEntry[];
@@ -95,6 +95,7 @@ export function ChainList({ chain, pending, change }: ChainListProps) {
                   </th>
                   <td>
                     {entry.key_label} <KeyHint hint={entry.hint} />
+                    {!entry.readable && <Unreadable />}
                   </td>
                   <td>
                     <button

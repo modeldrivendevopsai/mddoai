@@ -22,7 +22,7 @@ interface AddEntryFormProps {
  */
 export function AddEntryForm({ keys, preferredKeyId, pending, change }: AddEntryFormProps) {
   const copy = SETTINGS_COPY.addEntry;
-  const ids = { key: useId(), model: useId(), suggestions: useId(), hint: useId() };
+  const ids = { key: useId(), model: useId(), suggestions: useId() };
   const [chosenKeyId, setChosenKeyId] = useState('');
   const [model, setModel] = useState('');
   const [suggestions, setSuggestions] = useState<{ provider: string; models: string[] } | null>(null);
@@ -95,7 +95,7 @@ export function AddEntryForm({ keys, preferredKeyId, pending, change }: AddEntry
           list={ids.suggestions}
           value={model}
           placeholder={copy.modelPlaceholder}
-          aria-describedby={ids.hint}
+          title={copy.modelHint}
           autoComplete="off"
           spellCheck={false}
           required
@@ -106,9 +106,6 @@ export function AddEntryForm({ keys, preferredKeyId, pending, change }: AddEntry
             <option key={name} value={name} />
           ))}
         </datalist>
-        <span id={ids.hint} className="mdd-settings__field-hint">
-          {copy.modelHint}
-        </span>
       </div>
       <div className="mdd-settings__form-actions">
         <Button type="submit" size="md" disabled={busy || pending || !keyId || !model.trim()}>

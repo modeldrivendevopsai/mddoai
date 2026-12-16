@@ -42,28 +42,25 @@ export default function SettingsScreen({ onBack }: SettingsScreenProps) {
     body = (
       <>
         <section className="mdd-settings__section" aria-labelledby="mdd-settings-chain">
-          <h2 id="mdd-settings-chain" className="mdd-settings__section-title">
+          <h2 id="mdd-settings-chain" className="mdd-settings__section-title" title={copy.chain.about}>
             {copy.chain.title}
           </h2>
-          <p className="mdd-settings__intro">{copy.chain.intro}</p>
           <ChainList chain={chain} pending={pending} change={change} />
           <h3 className="mdd-settings__subtitle">{copy.addEntry.title}</h3>
           <AddEntryForm keys={keys} preferredKeyId={newKeyId} pending={pending} change={change} />
         </section>
 
         <section className="mdd-settings__section" aria-labelledby="mdd-settings-usage">
-          <h2 id="mdd-settings-usage" className="mdd-settings__section-title">
+          <h2 id="mdd-settings-usage" className="mdd-settings__section-title" title={copy.usage.about}>
             {copy.usage.title}
           </h2>
-          <p className="mdd-settings__intro">{copy.usage.intro}</p>
           <UsageList chain={chain} />
         </section>
 
         <section className="mdd-settings__section" aria-labelledby="mdd-settings-keys">
-          <h2 id="mdd-settings-keys" className="mdd-settings__section-title">
+          <h2 id="mdd-settings-keys" className="mdd-settings__section-title" title={copy.keys.about}>
             {copy.keys.title}
           </h2>
-          <p className="mdd-settings__intro">{copy.keys.intro}</p>
           <KeysList keys={keys} chain={chain} pending={pending} change={change} />
           <h3 className="mdd-settings__subtitle">{copy.addKey.title}</h3>
           <AddKeyForm pending={pending} change={change} onAdded={(key) => setNewKeyId(key.id)} />

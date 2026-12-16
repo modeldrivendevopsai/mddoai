@@ -5,7 +5,7 @@ import type { ApiKey, ChainEntry } from 'orchestrator-types';
 import { changeKey, deleteKey } from '@/services/orchestrator.service';
 import { SETTINGS_COPY } from '../../config/settings.config';
 import { messageOf } from '../platforms/messageOf';
-import { KeyHint } from './KeyHint';
+import { KeyHint, Unreadable } from './KeyHint';
 
 interface KeysListProps {
   keys: ApiKey[];
@@ -79,6 +79,7 @@ export function KeysList({ keys, chain, pending, change }: KeysListProps) {
                   <td className="mdd-settings__mono">{key.provider}</td>
                   <td>
                     <KeyHint hint={key.hint} />
+                    {!key.readable && <Unreadable />}
                   </td>
                   <td>{copy.usedBy(count)}</td>
                   <td className="mdd-settings__actions">

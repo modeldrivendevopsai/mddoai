@@ -46,6 +46,7 @@ const key = (id: string, provider: string, label: string, hint = "...abcd"): Api
   hint,
   added_by: "",
   created_at: "2026-12-10T00:00:00+00:00",
+  readable: true,
 })
 
 const entry = (id: string, k: ApiKey, model: string, position: number, enabled = true): ChainEntry => ({
@@ -57,6 +58,7 @@ const entry = (id: string, k: ApiKey, model: string, position: number, enabled =
   key_label: k.label,
   provider: k.provider,
   hint: k.hint,
+  readable: k.readable,
 })
 
 const GEMINI = key("k_g", "gemini", "Gemini free")
@@ -116,6 +118,18 @@ describe("SettingsScreen", () => {
     expect(within(row("Groq")).getByText("1 entry")).toBeTruthy()
     // A key too short to show any of says so, and no secret is ever shown.
     expect(within(row("Groq")).getByText("hidden")).toBeTruthy()
+  })
+
+  it("marks a key saved under another encryption key, and every entry using it, as unreadable", async () => {
+    const lost = { ...GROQ, readable: false }
+    vi.mocked(orchestrator.listKeys).mockResolvedValue([GEMINI, lost])
+    vi.mocked(orchestrator.listChain).mockResolvedValue([CHAIN[0], CHAIN[1], entry("c_3", lost, "groq/llama-3.3-70b", 2)])
+    renderScreen()
+
+    await screen.findByText("groq/llama-3.3-70b")
+    expect(within(row("Groq")).getByText("Unreadable")).toBeTruthy()
+    expect(within(row("groq/llama-3.3-70b")).getByText("Unreadable")).toBeTruthy()
+    expect(within(row("Gemini free")).queryByText("Unreadable")).toBeNull()
   })
 
   it("moves an entry down by sending the whole new order", async () => {

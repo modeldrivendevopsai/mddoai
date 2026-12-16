@@ -1,9 +1,12 @@
 """The keys and chain endpoints. A real store in a fresh temp folder and the
 real router rebuild; only the one-token provider check is mocked."""
+import sqlite3
 import sys
+from contextlib import closing
 from unittest.mock import patch
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from conftest import reload_router_modules
@@ -237,3 +240,42 @@ def test_usage_endpoint_names_each_entry(app):
     assert rows[entry["id"]]["key_label"] == "Murad's key" and rows[entry["id"]]["in_chain"] is True
     assert rows["c_gone"]["in_chain"] is False
     assert client.get("/usage?hours=0").status_code == 422
+
+
+def test_entry_for_another_providers_model_is_refused_before_any_test_call(app):
+    client, _, settings = app
+    key = _add_key(client, provider="openai", secret="sk-route-test-openai-0004")
+
+    with patch.object(settings, "try_entry") as check:
+        response = client.post("/chain", json={"key_id": key["id"], "model": "groq/openai/gpt-oss-120b"})
+
+    assert response.status_code == 422
+    assert "openai" in response.json()["detail"]
+    check.assert_not_called()
+
+
+def test_changing_an_entry_to_another_providers_model_is_refused(app):
+    client, _, settings = app
+    entry = _add_entry(client, settings, _add_key(client)["id"])
+
+    response = client.patch(f"/chain/{entry['id']}", json={"model": "openai/gpt-4o-mini"})
+
+    assert response.status_code == 422
+    assert client.get("/chain").json()[0]["model"] == "groq/openai/gpt-oss-120b"
+
+
+def test_a_key_saved_under_another_encryption_key_is_marked_and_skipped(app):
+    client, router_module, settings = app
+    key = _add_key(client)
+    entry = _add_entry(client, settings, key["id"])
+    # As if MDDOAI_KEYS_ENCRYPTION_KEY changed after this key was saved.
+    foreign = Fernet(Fernet.generate_key()).encrypt(SECRET.encode())
+    with closing(sqlite3.connect(router_module.store._db_path)) as db, db:
+        db.execute("UPDATE keys SET secret = ? WHERE id = ?", (foreign, key["id"]))
+    router_module.reload_chain()
+
+    assert client.get("/keys").json()[0]["readable"] is False
+    assert client.get("/chain").json()[0]["readable"] is False
+    assert entry["id"] not in router_module.chain_names()
+    check = client.post(f"/chain/{entry['id']}/test").json()
+    assert check["ok"] is False and "Replace it" in check["error"]

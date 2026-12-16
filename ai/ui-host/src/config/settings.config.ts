@@ -10,7 +10,8 @@ export const SETTINGS_COPY = {
 
   chain: {
     title: 'Model chain',
-    intro:
+    // On hover over the title: the screen itself carries no explanatory text.
+    about:
       'Every LLM call tries these from the top. When one fails, the next one is tried. Changes apply to the next call, with no restart.',
     empty: 'The chain is empty, so every LLM call fails. Add a model below.',
     allOff: 'Every entry is switched off, so every LLM call fails. Switch one on.',
@@ -45,6 +46,7 @@ export const SETTINGS_COPY = {
     chooseKey: 'Choose a key',
     model: 'Model',
     modelPlaceholder: 'provider/model, e.g. gemini/gemini-2.5-flash',
+    // On hover over the model field.
     modelHint: 'Pick a suggestion or type any model name the provider offers.',
     submit: 'Add to chain',
     // ai-layer makes one tiny real call before it adds the entry.
@@ -55,7 +57,7 @@ export const SETTINGS_COPY = {
 
   keys: {
     title: 'Keys',
-    intro: 'Keys are stored encrypted. Only their last characters are ever shown.',
+    about: 'Keys are stored encrypted. Only their last characters are ever shown.',
     empty: 'No key yet. Add one below.',
     columns: {
       label: 'Name',
@@ -66,6 +68,9 @@ export const SETTINGS_COPY = {
     },
     // A secret too short to show any of.
     noHint: 'hidden',
+    // A key saved under another encryption key; the hover says what to do.
+    unreadable: 'Unreadable',
+    unreadableHint: 'Saved under another encryption key, so it is skipped. Replace the key.',
     usedBy: (count: number) => (count === 0 ? 'Not used' : count === 1 ? '1 entry' : `${count} entries`),
     replace: 'Replace key',
     replaceOf: (label: string) => `Replace key of ${label}`,
@@ -93,7 +98,7 @@ export const SETTINGS_COPY = {
 
   usage: {
     title: 'Usage',
-    intro:
+    about:
       'Every try through each chain entry, including the ones the chain fell through. Rate limits are the free tiers saying "too many calls", and the next entry takes over.',
     // The ranges offered, in hours; ai-layer keeps 30 days.
     ranges: [

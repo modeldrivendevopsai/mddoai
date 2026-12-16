@@ -432,6 +432,9 @@ export interface ApiKey {
   added_by: string
   hint: string
   created_at: string
+  // False when the key was saved under another MDDOAI_KEYS_ENCRYPTION_KEY: it
+  // can't be used until its secret is replaced.
+  readable: boolean
 }
 
 // One entry of the chain ai-layer tries from top to bottom: a model, and the
@@ -445,6 +448,8 @@ export interface ChainEntry {
   key_label: string
   provider: string
   hint: string
+  // False when its key can't be decrypted: ai-layer leaves the entry out.
+  readable: boolean
 }
 
 // The answer to one tiny real call through a model and key.

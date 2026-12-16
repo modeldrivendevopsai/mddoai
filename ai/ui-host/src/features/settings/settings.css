@@ -61,7 +61,6 @@
   font-size: var(--text-sm);
 }
 
-.mdd-settings__intro,
 .mdd-settings__hint,
 .mdd-settings__warning,
 .mdd-settings__error,
@@ -69,7 +68,6 @@
   margin: 0;
   font-size: var(--text-sm);
 }
-.mdd-settings__intro,
 .mdd-settings__hint {
   color: var(--text-muted);
 }
@@ -258,10 +256,6 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-strong);
-}
-.mdd-settings__field-hint {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
 }
 .mdd-settings__input {
   width: 100%;

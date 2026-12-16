@@ -6,7 +6,7 @@ Tests verify:
   2. /providers lists every configured model (MODELS), not just the currently-usable ones
      (AVAILABLE), each with an available flag reflecting whether it has a real key.
   3. /chat returns content+model on success.
-  4. /chat rejects an unrecognized model with 400 before calling chat().
+  4. /chat passes an unrecognized model on; chat() runs the whole chain for it.
   5. /chat accepts "auto" and passes it straight through.
   6. /chat converts a downstream exception into a 500.
   7. /chat forwards tools/tool_choice to chat() only when provided, and serializes any
@@ -73,7 +73,7 @@ def test_second_gemini_model_is_tried_right_after_the_first():
     assert chain[0]["key_id"] == chain[1]["key_id"]
 
 
-def test_switched_off_entry_is_listed_unavailable_and_refused_by_chat():
+def test_switched_off_entry_is_listed_unavailable_and_chat_runs_the_whole_chain():
     entry = main.store.list_chain()[0]
     main.store.update_entry(entry["id"], enabled=False)
     main.reload_chain()
@@ -81,12 +81,12 @@ def test_switched_off_entry_is_listed_unavailable_and_refused_by_chat():
         by_name = {p["name"]: p["available"] for p in client.get("/providers").json()}
         assert by_name[entry["id"]] is False
         assert entry["id"] not in main.chain_names()
-        with patch.object(main, "chat") as mock_chat:
+        with patch.object(main, "chat", return_value=ok_response("gemini/gemini-2.5-flash")) as mock_chat:
             response = client.post(
                 "/chat", json={"messages": [{"role": "user", "content": "hi"}], "model": entry["id"]}
             )
-        assert response.status_code == 400
-        mock_chat.assert_not_called()
+        assert response.status_code == 200
+        mock_chat.assert_called_once_with([{"role": "user", "content": "hi"}], model=entry["id"])
     finally:
         main.store.update_entry(entry["id"], enabled=True)
         main.reload_chain()
@@ -118,16 +118,17 @@ def test_chat_returns_content_and_model_on_success():
     mock_chat.assert_called_once_with([{"role": "user", "content": "hi"}], model=None)
 
 
-def test_chat_rejects_unknown_model_without_calling_chat():
-    with patch.object(main, "chat") as mock_chat:
+def test_chat_passes_an_unknown_model_on_for_the_whole_chain():
+    # chat() runs the whole chain for a model not in it (test_router covers that),
+    # so a run pinned to a removed entry, or to a pre-chain model name, goes on.
+    with patch.object(main, "chat", return_value=ok_response("gemini/gemini-2.5-flash")) as mock_chat:
         response = client.post(
             "/chat",
-            json={"messages": [{"role": "user", "content": "hi"}], "model": "not-a-real-provider"},
+            json={"messages": [{"role": "user", "content": "hi"}], "model": "gemini-flash"},
         )
 
-    assert response.status_code == 400
-    assert "not-a-real-provider" in response.json()["detail"]
-    mock_chat.assert_not_called()
+    assert response.status_code == 200
+    mock_chat.assert_called_once_with([{"role": "user", "content": "hi"}], model="gemini-flash")
 
 
 def test_chat_accepts_auto():

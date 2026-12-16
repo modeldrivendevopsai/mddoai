@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from router.entry_check import try_entry
-from router.key_store import NotFound
+from router.key_store import NotFound, SecretUnreadable
 from router.providers import known_providers, suggested_models
 from router.router import reload_chain, store, usage
 
@@ -100,6 +100,7 @@ def list_chain():
 @router.post("/chain", status_code=201)
 def add_entry(body: NewEntry):
     try:
+        store.check_entry(body.key_id, body.model)
         if body.test_first:
             result = try_entry(store.secret_for(body.key_id), body.model)
             if not result["ok"]:
@@ -107,6 +108,8 @@ def add_entry(body: NewEntry):
         entry = store.add_entry(body.key_id, body.model, position=body.position)
     except NotFound as e:
         raise _not_found(e)
+    except (ValueError, SecretUnreadable) as e:
+        raise HTTPException(status_code=422, detail=str(e))
     reload_chain()
     return entry
 
@@ -117,6 +120,8 @@ def change_entry(entry_id: str, body: EntryChange):
         entry = store.update_entry(entry_id, enabled=body.enabled, model=body.model)
     except NotFound as e:
         raise _not_found(e)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     reload_chain()
     return entry
 
@@ -148,6 +153,8 @@ def test_chain_entry(entry_id: str):
         secret = store.secret_for(entry["key_id"])
     except NotFound as e:
         raise _not_found(e)
+    except SecretUnreadable as e:
+        return {"ok": False, "error": str(e)}
     return try_entry(secret, entry["model"])
 
 

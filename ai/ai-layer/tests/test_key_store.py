@@ -148,12 +148,48 @@ def test_store_survives_restart(tmp_path, enc_key):
     assert second.enabled_chain()[0]["api_key"] == SECRET
 
 
-def test_wrong_encryption_key_is_a_clear_error(tmp_path, enc_key):
+def test_wrong_encryption_key_skips_those_entries_and_marks_them(tmp_path, enc_key):
     first = KeyStore(tmp_path / "keys.db", enc_key)
-    first.add_entry(first.add_key("groq", "g", SECRET)["id"], "groq/a")
+    old = first.add_key("groq", "g", SECRET)
+    first.add_entry(old["id"], "groq/a")
 
+    second = KeyStore(tmp_path / "keys.db", generate_encryption_key())
+    readable_key = second.add_key("groq", "new", "gsk_other_secret_5678")
+    second.add_entry(readable_key["id"], "groq/b")
+
+    assert [e["model"] for e in second.enabled_chain()] == ["groq/b"]
+    assert {k["label"]: k["readable"] for k in second.list_keys()} == {"g": False, "new": True}
+    assert [e["readable"] for e in second.list_chain()] == [False, True]
     with pytest.raises(SecretUnreadable):
-        KeyStore(tmp_path / "keys.db", generate_encryption_key()).enabled_chain()
+        second.secret_for(old["id"])
+
+
+def test_replacing_an_unreadable_secret_brings_its_entries_back(tmp_path, enc_key):
+    first = KeyStore(tmp_path / "keys.db", enc_key)
+    key = first.add_key("groq", "g", SECRET)
+    first.add_entry(key["id"], "groq/a")
+    second = KeyStore(tmp_path / "keys.db", generate_encryption_key())
+
+    second.update_key(key["id"], secret="gsk_replaced_secret_9999")
+
+    assert second.get_key(key["id"])["readable"] is True
+    assert second.enabled_chain()[0]["api_key"] == "gsk_replaced_secret_9999"
+
+
+def test_malformed_encryption_key_is_a_clear_error(tmp_path):
+    with pytest.raises(RuntimeError, match="MDDOAI_KEYS_ENCRYPTION_KEY"):
+        KeyStore(tmp_path / "keys.db", "not-a-fernet-key")
+
+
+def test_entry_model_must_match_its_keys_provider(store):
+    key = store.add_key("openai", "o", SECRET)
+
+    with pytest.raises(ValueError, match="openai"):
+        store.add_entry(key["id"], "groq/openai/gpt-oss-120b")
+    entry = store.add_entry(key["id"], "openai/gpt-4o-mini")
+    with pytest.raises(ValueError, match="openai"):
+        store.update_entry(entry["id"], model="groq/llama")
+    assert store.get_entry(entry["id"])["model"] == "openai/gpt-4o-mini"
 
 
 ENV_MODELS = [
