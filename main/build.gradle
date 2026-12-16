@@ -125,6 +125,25 @@ configurations.all {
     }
 }
 
+// The Eclipse artifacts ask for their own Eclipse dependencies as version
+// ranges ("any 3.x"), so without a lock every build takes Eclipse's latest
+// release, which can need a newer Java than this build and its images run.
+// gradle.lockfile holds the versions; STRICT fails a build that resolves a
+// configuration the lock file does not cover.
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
+}
+
+dependencies {
+    constraints {
+        implementation('org.eclipse.jdt:org.eclipse.jdt.core') {
+            version { reject '[3.48.0,)' }
+            because 'jdt.core 3.48.0 and later are compiled for Java 25, newer than the Java this build and its images run'
+        }
+    }
+}
+
 sourceSets {
     main {
         java {

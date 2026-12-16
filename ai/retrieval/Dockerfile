@@ -20,9 +20,13 @@ RUN pip install --no-cache-dir -r retrieval/requirements.txt
 # needs apt-get for the OS-level Chromium dependencies.
 RUN groupadd -r retrieval && useradd -r -m -g retrieval -d /home/retrieval retrieval
 ENV HOME=/home/retrieval
+# Keeps Crawl4AI's advert for its hosted service out of the logs.
+ENV CRAWL4AI_NO_CLOUD_NOTICE=1
 # Ownership is changed in the same step that downloads the browser: a separate
 # RUN chown copies every file it touches into a new layer, which kept a second
 # copy of the browser (about 0.7 GB) in the image.
+# The playwright and patchright pins must expect the same Chromium build, or
+# this downloads a second one.
 RUN crawl4ai-setup && chown -R retrieval:retrieval /home/retrieval
 
 COPY --chown=retrieval:retrieval retrieval/ ./retrieval/

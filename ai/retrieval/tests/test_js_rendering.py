@@ -74,14 +74,14 @@ def local_server():
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_wait_config_captures_delayed_js_content(local_server):
-    from crawl4ai import AsyncWebCrawler, CacheMode, CrawlerRunConfig
+    from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
 
     # Goes through _base_run_config_kwargs (the real wait_for/content-filter config
     # every fetch in this service uses) and a real crawler.arun(), not through
     # fetch_single_page's public entrypoint, that would also run SSRF validation,
     # which correctly rejects this fixture's 127.0.0.1 address, unrelated to what
     # this test actually verifies.
-    config = CrawlerRunConfig(**retrieval._base_run_config_kwargs(CacheMode.BYPASS))
+    config = CrawlerRunConfig(**retrieval._base_run_config_kwargs())
     async with AsyncWebCrawler() as crawler:
         result = await crawler.arun(url=local_server, config=config)
     page = retrieval._result_to_page(result)

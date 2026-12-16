@@ -33,7 +33,7 @@ def get_tools() -> list["tool_calling.Tool"]:
                 "type": "object",
                 "properties": {
                     "url": {"type": "string", "description": "The specific page URL to fetch and add."},
-                    "force_refresh": {"type": "boolean", "description": "Bypass retrieval's page cache and refetch from scratch."},
+                    "force_refresh": {"type": "boolean", "description": "Redo the content cleanup instead of reusing a cached result. Pages are always fetched anew."},
                 },
                 "required": ["url"],
             },

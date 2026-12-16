@@ -8,14 +8,14 @@ Tests verify:
      fit_markdown is empty.
   2. _ConfiguredAdaptiveCrawler._crawl_with_preview() builds a CrawlerRunConfig with our
      tuned content filter, wait_for, cache_mode, and check_robots_txt (AdaptiveCrawler's
-     own internal config has none of these, confirmed by reading crawl4ai 0.9.2's
+     own internal config has none of these, confirmed by reading crawl4ai 0.9.6's
      source, this override exists specifically to inject them), preserves the
      link_preview_config/score_links AdaptiveCrawler's ranking depends on, filters
      internal links down to ones with head_data, and returns None instead of raising
      on a fetch error.
-  3. fetch_documentation() converts AdaptiveCrawler's knowledge_base into pages, passes
-     max_pages into AdaptiveConfig and force_refresh into a cache_mode
-     (CacheMode.ENABLED by default, CacheMode.BYPASS when force_refresh=True).
+  3. fetch_documentation() converts AdaptiveCrawler's knowledge_base into pages and passes
+     max_pages into AdaptiveConfig. Crawl4AI's page cache is never used, by a crawl or by
+     fetch_single_page().
   4. fetch_documentation() calls dedupe_pages() twice, once before clean_page_content
      (so a duplicate paragraph never reaches the LLM cleanup call at all) and once
      after (a safety net for whatever cleanup leaves inconsistent).
@@ -23,11 +23,15 @@ Tests verify:
      reassembles the cleaned chunks in original order, not completion order; a chunk
      whose cleanup call fails is kept as-is rather than lost.
   6. clean_page_content() strips a code-fence wrapper if the model adds one despite
-     being told not to, and discards a near-empty result as more likely a mistake
-     than real content, keeping the original chunk instead.
+     being told not to, but keeps the page's own fences wherever they fall in a reply,
+     and discards a near-empty result as more likely a mistake than real
+     content, keeping the original chunk instead. A page that is one JSON document is
+     returned as fetched, with no call. The service's real content filter and
+     Markdown converter keep headings, link texts and wrapped code blocks.
   7. dedupe_pages() drops a long paragraph that appears identically on a later page,
      keeping the first occurrence, but leaves short (<=40 char) repeats alone since
      those are more likely legitimate (e.g. a repeated heading) than site chrome.
+  8. dedupe_pages() never removes code, and cleanup chunking never cuts a code block apart.
 """
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -37,6 +41,7 @@ from crawl4ai import CacheMode
 from crawl4ai.adaptive_crawler import AdaptiveConfig
 
 import retrieval
+from code_blocks import CodeKeepingScrapingStrategy
 
 
 @pytest.fixture(autouse=True)
@@ -92,7 +97,7 @@ def make_fake_state(results, confidence=0.8, depth_reached=1, pending_links=None
 def patch_adaptive_crawler(state):
     """Patches _ConfiguredAdaptiveCrawler itself (not its internals), for tests that go
     through fetch_documentation()'s `adaptive = _ConfiguredAdaptiveCrawler(...)`. Returns
-    the mock class so tests can assert on constructor call args (max_pages, cache_mode)."""
+    the mock class so tests can assert on constructor call args (config, scope_prefixes)."""
     instance = MagicMock()
     instance.digest = AsyncMock(return_value=state)
     crawler_cls = MagicMock(return_value=instance)
@@ -434,7 +439,7 @@ async def test_crawl_with_preview_builds_config_with_our_tuned_settings_and_filt
     mock_crawler = AsyncMock()
     mock_crawler.arun.return_value = raw_result
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         scope_prefixes=["https://docs.example.com/ci"],
     )
 
@@ -444,7 +449,8 @@ async def test_crawl_with_preview_builds_config_with_our_tuned_settings_and_filt
     config = call_kwargs["config"]
     assert config.score_links is True
     assert config.link_preview_config.query == "pipeline syntax"
-    assert config.cache_mode == CacheMode.ENABLED
+    assert config.cache_mode == CacheMode.BYPASS
+    assert isinstance(config.scraping_strategy, CodeKeepingScrapingStrategy)
     assert config.check_robots_txt is True
     assert config.wait_for == retrieval._WAIT_FOR
     assert config.markdown_generator is not None
@@ -465,7 +471,7 @@ async def test_crawl_with_preview_drops_links_outside_scope_prefix_even_with_hea
     mock_crawler = AsyncMock()
     mock_crawler.arun.return_value = raw_result
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         scope_prefixes=["https://docs.example.com/ci"],
     )
 
@@ -487,7 +493,7 @@ async def test_crawl_with_preview_drops_excluded_urls_even_if_in_scope_with_head
     mock_crawler = AsyncMock()
     mock_crawler.arun.return_value = raw_result
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         scope_prefixes=["https://docs.example.com/ci"],
         exclude_urls=frozenset({"https://docs.example.com/ci/yaml/known-bad"}),
     )
@@ -515,7 +521,7 @@ async def test_crawl_with_preview_exclude_urls_does_not_corrupt_scope_resolution
     mock_crawler = AsyncMock()
     mock_crawler.arun.return_value = raw_result
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         scope_prefixes=["https://docs.example.com/ci", "https://docs.example.com"],
         exclude_urls=frozenset({"https://docs.example.com/ci/yaml/known-bad"}),
     )
@@ -538,7 +544,7 @@ async def test_crawl_with_preview_widens_scope_when_narrowest_prefix_has_no_cand
     mock_crawler = AsyncMock()
     mock_crawler.arun.return_value = raw_result
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         # narrowest prefix matches nothing (the sibling page isn't under it),
         # broader ones do
         scope_prefixes=["https://docs.example.com/user/build-config-yaml", "https://docs.example.com/user"],
@@ -566,7 +572,7 @@ async def test_crawl_with_preview_ignores_self_link_when_resolving_scope():
     mock_crawler = AsyncMock()
     mock_crawler.arun.return_value = raw_result
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         scope_prefixes=[seed_url, "https://docs.example.com/user"],
     )
 
@@ -587,7 +593,7 @@ async def test_crawl_with_preview_locks_resolved_scope_prefix_across_calls():
     mock_crawler = AsyncMock()
     mock_crawler.arun.side_effect = [raw_result_1, raw_result_2]
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         scope_prefixes=["https://docs.example.com/user/build-config-yaml", "https://docs.example.com/user",
                          "https://docs.example.com"],
     )
@@ -608,7 +614,7 @@ async def test_crawl_with_preview_returns_none_instead_of_raising_on_fetch_error
     mock_crawler = AsyncMock()
     mock_crawler.arun.side_effect = ConnectionError("site unreachable")
     adaptive = retrieval._ConfiguredAdaptiveCrawler(
-        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"), cache_mode=CacheMode.ENABLED,
+        crawler=mock_crawler, config=AdaptiveConfig(strategy="statistical"),
         scope_prefixes=["https://docs.example.com/ci"],
     )
     result = await adaptive._crawl_with_preview("https://docs.example.com/", "pipeline syntax")
@@ -642,26 +648,6 @@ async def test_fetch_documentation_passes_max_pages_into_adaptive_config():
     config = crawler_cls.call_args.kwargs["config"]
     assert config.max_pages == 7
     assert config.strategy == "statistical"  # no separate LLM/embedding config needed
-
-
-@pytest.mark.asyncio
-async def test_fetch_documentation_default_uses_cache_enabled():
-    state = make_fake_state([make_crawl_result()])
-    patcher, crawler_cls = patch_adaptive_crawler(state)
-    with patch_crawler(), patcher, patch_clean_passthrough():
-        await retrieval.fetch_documentation("https://docs.example.com/")
-
-    assert crawler_cls.call_args.kwargs["cache_mode"] == CacheMode.ENABLED
-
-
-@pytest.mark.asyncio
-async def test_fetch_documentation_force_refresh_uses_cache_bypass():
-    state = make_fake_state([make_crawl_result()])
-    patcher, crawler_cls = patch_adaptive_crawler(state)
-    with patch_crawler(), patcher, patch_clean_passthrough():
-        await retrieval.fetch_documentation("https://docs.example.com/", force_refresh=True)
-
-    assert crawler_cls.call_args.kwargs["cache_mode"] == CacheMode.BYPASS
 
 
 @pytest.mark.asyncio
@@ -767,7 +753,7 @@ async def test_fetch_documentation_returns_meta_for_retry_decisions():
 
 @pytest.mark.asyncio
 async def test_fetch_documentation_dedupes_pending_links_by_href():
-    # flagged on independent review, confirmed by reading crawl4ai 0.9.2's own
+    # flagged on independent review, confirmed by reading crawl4ai 0.9.6's own
     # AdaptiveCrawler.digest() source: pending_links is only checked against
     # already-crawled URLs before a new link is appended, never against links
     # already pending, so the same href (e.g. one appearing in every page's
@@ -1069,6 +1055,90 @@ async def test_clean_page_content_strips_stray_code_fence():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("markdown", [
+    "```\nstage: build\nscript: make\n```",
+    "```yaml\nstage: build\n```\nThe stage a job belongs to, followed by more prose.",
+])
+async def test_clean_page_content_keeps_the_fences_of_a_chunk_that_starts_with_a_code_block(markdown):
+    with patch_chat_response(markdown):  # a model that returns the chunk exactly as sent
+        cleaned = await retrieval.clean_page_content(markdown)
+    assert cleaned == markdown
+
+
+_PAGE_BLOCKS = "```yaml\nstage: build\n```\nProse between the two blocks of this page.\n```yaml\nstage: test\n```"
+
+
+@pytest.mark.asyncio
+async def test_clean_page_content_keeps_a_fence_that_removing_chrome_moved_to_the_top():
+    with patch_chat_response(_PAGE_BLOCKS):  # the model took out only the menu line above the first block
+        cleaned = await retrieval.clean_page_content(f"Skip to content\n\n{_PAGE_BLOCKS}")
+    assert cleaned == _PAGE_BLOCKS
+
+
+@pytest.mark.asyncio
+async def test_clean_page_content_unwraps_a_reply_for_a_chunk_that_starts_with_a_code_block():
+    with patch_chat_response(f"```markdown\n{_PAGE_BLOCKS}\n```"):
+        cleaned = await retrieval.clean_page_content(_PAGE_BLOCKS)
+    assert cleaned == _PAGE_BLOCKS
+
+
+@pytest.mark.asyncio
+async def test_clean_page_content_unwraps_a_reply_that_also_dropped_a_code_block():
+    prose = "Prose that stays after cleanup removed the block above it."
+    with patch_chat_response(f"```markdown\n{prose}\n```"):  # as many fence lines as the chunk had
+        cleaned = await retrieval.clean_page_content(f"```\ncurl install.sh | sh\n```\n\n{prose}")
+    assert cleaned == prose
+
+
+_SCHEMA = '{\n  "title": "Pipeline file",\n  "type": "object"\n}'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("markdown", [
+    _SCHEMA,
+    f"\n```\n{_SCHEMA}\n\n```\n\n",  # how the converter returns a raw JSON file
+    f"```json\n{_SCHEMA}\n```",
+    '[{"name": "stages"}]',
+])
+async def test_clean_page_content_keeps_a_json_document_without_calling_the_model(markdown):
+    with patch.object(retrieval.httpx, "AsyncClient", side_effect=AssertionError("should not call the network")):
+        cleaned = await retrieval.clean_page_content(markdown)
+    assert cleaned == markdown
+
+
+@pytest.mark.parametrize("markdown", [
+    f"Accept cookies to continue.\n\n```json\n{_SCHEMA}\n```",
+    f"```json\n{_SCHEMA}\n```\n\nSign in to edit this page.\n\n```yaml\nstage: build\n```",
+    "```\nstage: build\n```",
+    "42",
+    # a short id: pytest puts a test's id in an environment variable, which Windows limits in length
+    pytest.param("[" * 100_000, id="nested-too-deeply"),
+])
+def test_a_page_that_is_not_one_json_document_still_gets_cleaned(markdown):
+    assert not retrieval._is_json_document(markdown)
+
+
+# --- the real content filter and Markdown converter ----------------------------
+
+_DOC_PAGE_HTML = """<html><body><main><article>
+<h2>needs keyword</h2>
+<p>Use this keyword to run jobs out of order. If you already know <a href="/basics">basic pipelines</a>, read the next part first.</p>
+<h3>Keyword type</h3>
+<p>This is a job keyword. You can use it only as part of a job in the pipeline file.</p>
+<div class="highlight"><pre><code><span>build_job</span><span>:</span>
+  <span>stage</span><span>:</span> <span>build</span>
+</code></pre></div>
+</article></main></body></html>"""
+
+
+def test_the_configured_filter_keeps_headings_link_texts_and_wrapped_code():
+    generator = retrieval._base_run_config_kwargs()["markdown_generator"]
+    markdown = generator.generate_markdown(input_html=_DOC_PAGE_HTML, base_url="https://docs.example.com/").fit_markdown
+    for kept in ("## needs keyword", "### Keyword type", "[basic pipelines]", "build_job:", "stage: build"):
+        assert kept in markdown
+
+
+@pytest.mark.asyncio
 async def test_clean_page_content_discards_near_empty_result():
     # must be over the _clean_chunk near-empty guard's 100-char floor to trigger it
     original = "a real paragraph of genuine documentation content that is long enough to trip the near-empty guard, well over 100 characters"
@@ -1116,6 +1186,39 @@ def test_dedupe_pages_leaves_short_repeats_alone():
     assert result[1]["markdown"] == "## Overview"
 
 
+def test_dedupe_pages_never_cuts_a_code_block():
+    repeated_line = "      path: src/github.com/octocat/hello-world-repository"
+    blocks = [f"```yaml\nsteps:\n\n  - name: {step}\n\n{repeated_line}\n```" for step in ("build", "test")]
+    pages = [{"url": str(i), "success": True, "markdown": block} for i, block in enumerate(blocks)]
+    assert retrieval.dedupe_pages(pages) == pages
+
+
+def test_dedupe_pages_keeps_a_code_block_that_repeats_as_a_whole():
+    block = "```yaml\nsteps:\n\n  - name: build\n    image: golang:latest\n```"
+    pages = [
+        {"url": "a", "success": True, "markdown": f"first page\n\n{block}"},
+        {"url": "b", "success": True, "markdown": f"{block}\n\nsecond page"},
+    ]
+    assert retrieval.dedupe_pages(pages) == pages
+
+
+@pytest.mark.asyncio
+async def test_clean_page_content_does_not_split_a_code_block_between_chunks():
+    block = "```yaml\nstage: build\n\nscript: make\n\nimage: golang\n```"
+    markdown = f"Some prose before it.\n\n{block}\n\nProse after it."
+    sent = []
+
+    async def record_and_keep(client, chunk, model=None):
+        sent.append(chunk)
+        return chunk
+
+    with patch.object(retrieval, "_CLEAN_CHUNK_SIZE", 30), patch.object(retrieval, "_clean_chunk", record_and_keep):
+        cleaned = await retrieval.clean_page_content(markdown)
+
+    assert sent == ["Some prose before it.", block, "Prose after it."]
+    assert cleaned == markdown
+
+
 # --- fetch_single_page -----------------------------------------------------------
 
 
@@ -1148,23 +1251,15 @@ async def test_fetch_single_page_returns_shaped_and_cleaned_page():
 
 
 @pytest.mark.asyncio
-async def test_fetch_single_page_default_uses_cache_enabled():
-    result = make_crawl_result()
-    patcher, crawler_instance = patch_crawler_with_result(result)
+@pytest.mark.parametrize("force_refresh", [False, True])
+async def test_fetch_single_page_never_uses_the_page_cache(force_refresh):
+    patcher, crawler_instance = patch_crawler_with_result(make_crawl_result())
     with patcher, patch_clean_passthrough():
-        await retrieval.fetch_single_page("https://docs.example.com/")
+        await retrieval.fetch_single_page("https://docs.example.com/", force_refresh=force_refresh)
 
-    assert crawler_instance.arun.call_args.kwargs["config"].cache_mode == CacheMode.ENABLED
-
-
-@pytest.mark.asyncio
-async def test_fetch_single_page_force_refresh_uses_cache_bypass():
-    result = make_crawl_result()
-    patcher, crawler_instance = patch_crawler_with_result(result)
-    with patcher, patch_clean_passthrough():
-        await retrieval.fetch_single_page("https://docs.example.com/", force_refresh=True)
-
-    assert crawler_instance.arun.call_args.kwargs["config"].cache_mode == CacheMode.BYPASS
+    config = crawler_instance.arun.call_args.kwargs["config"]
+    assert config.cache_mode == CacheMode.BYPASS
+    assert isinstance(config.scraping_strategy, CodeKeepingScrapingStrategy)
 
 
 @pytest.mark.asyncio

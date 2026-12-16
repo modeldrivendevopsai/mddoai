@@ -34,8 +34,8 @@ class FetchRequest(BaseModel):
     url: HttpUrl
     max_pages: int = Field(default=DEFAULT_MAX_PAGES, ge=1, le=MAX_PAGES_LIMIT)
     max_depth: int = Field(default=DEFAULT_MAX_DEPTH, ge=1, le=MAX_DEPTH_LIMIT)
-    # Crawl4AI's page cache has no TTL, so caching is on by default for speed;
-    # this is the escape hatch for a caller that knows a page changed.
+    # Pages are always fetched anew. This also redoes the content cleanup instead
+    # of reusing its cached result.
     force_refresh: bool = False
     # Retry lever: free text folded into both the statistical pass and the LLM
     # ranking call, for a caller that noticed a gap and wants the next attempt

@@ -388,7 +388,20 @@ All project dependencies are managed through the build.gradle file using Gradle'
 
 - JUnit Vintage – Enables running legacy JUnit 4 tests on the JUnit 5 platform
 
-To add or update dependencies, modify the dependencies block in the Gradle build script located in `main/build.gradle`.
+### Pinned versions
+
+`main/gradle.lockfile` holds the exact version of every dependency Gradle downloads. Some Eclipse artifacts ask for other Eclipse artifacts by version range, such as "any 3.x". Without the lock file, each build would take the newest release in that range. A new Eclipse release could then change the build on its own. `main/build.gradle` also rejects the `jdt.core` versions compiled for a newer Java than the build runs.
+
+To add or update a dependency:
+
+1. Change the dependencies block in `main/build.gradle`.
+2. In `main/`, run `./gradlew dependencies --update-locks <group>:<module>` with the module you added or changed, for example `--update-locks org.apache.commons:commons-text`. Separate several modules with commas. The rest of the lock file stays as it is.
+3. Run all three test suites: `./gradlew test integrationTest e2eTest`. A wrong Eclipse version can pass the unit tests and fail only in the end-to-end tests.
+4. Commit `main/gradle.lockfile` together with `main/build.gradle`.
+
+A build fails with "not part of the dependency lock state" when a dependency is missing from the lock file. Step 2 fixes it. Don't use `--write-locks` for this: it resolves every dependency again from scratch.
+
+Upgrading the Gradle wrapper can change the default JaCoCo version, which the lock file also holds. Update it the same way, with `--update-locks "org.jacoco:*"`.
 
 ## Project Structure
 

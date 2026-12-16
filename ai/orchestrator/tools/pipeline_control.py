@@ -142,7 +142,7 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                     "max_depth": {"type": "integer", "description": "Docs stage only: cap on how many link-hops deep to crawl."},
                     "force_refresh": {
                         "type": "boolean",
-                        "description": "Docs stage only: bypass retrieval's page cache and refetch from scratch.",
+                        "description": "Docs stage only: redo the content cleanup instead of reusing a cached result. Pages are always fetched anew.",
                     },
                     "mock": {
                         "type": "boolean",
@@ -247,7 +247,7 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                     },
                     "max_pages": {"type": "integer", "description": "Cap on how many pages to crawl."},
                     "max_depth": {"type": "integer", "description": "Cap on how many link-hops deep to crawl."},
-                    "force_refresh": {"type": "boolean", "description": "Bypass retrieval's page cache and refetch from scratch."},
+                    "force_refresh": {"type": "boolean", "description": "Redo the content cleanup instead of reusing a cached result. Pages are always fetched anew."},
                     "mock": {
                         "type": "boolean",
                         "description": (
