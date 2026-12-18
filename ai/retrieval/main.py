@@ -1,14 +1,19 @@
+import asyncio
 import logging
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile
 from pydantic import BaseModel, Field, HttpUrl
 
 from clients.required_env import required_env
+from pdf_reader import PdfDocument, convert_pdf
 from retrieval import (
     DEFAULT_MAX_DEPTH,
     DEFAULT_MAX_PAGES,
     MAX_DEPTH_LIMIT,
     MAX_PAGES_LIMIT,
+    MAX_PDF_BYTES,
+    MAX_PDF_PAGES,
+    MIN_USABLE_CONTENT_CHARS,
     FetchResult,
     Page,
     fetch_documentation,
@@ -111,3 +116,27 @@ async def fetch_page_endpoint(request: FetchPageRequest) -> Page:
         raise _fail_with_500("POST /fetch/page", request.url, e)
     logger.info("POST /fetch/page done url=%s success=%s", request.url, page["success"])
     return page
+
+
+@app.post("/convert/pdf", response_model=PdfDocument)
+async def convert_pdf_endpoint(file: UploadFile) -> PdfDocument:
+    """Reads an uploaded PDF's text: documentation that is a file rather than a
+    website. No crawl and no LLM call. 413 over MAX_PDF_BYTES; 422
+    for a file that is not a PDF or has no text to read."""
+    # One byte past the limit is enough to know the file is too large, without
+    # reading the rest of it.
+    content = await file.read(MAX_PDF_BYTES + 1)
+    logger.info("POST /convert/pdf filename=%r bytes=%d", file.filename, len(content))
+    if len(content) > MAX_PDF_BYTES:
+        raise HTTPException(status_code=413, detail=f"The PDF is over the {MAX_PDF_BYTES // (1024 * 1024)} MB limit.")
+    try:
+        # The reader is synchronous and CPU-bound: off the event loop, so a long
+        # PDF does not hold up a crawl running at the same time.
+        document = await asyncio.to_thread(convert_pdf, content, MAX_PDF_PAGES, MIN_USABLE_CONTENT_CHARS)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=f"{file.filename or 'The file'}: {e}")
+    logger.info(
+        "POST /convert/pdf done filename=%r pages=%d/%d chars=%d",
+        file.filename, document["page_count"], document["total_pages"], len(document["text"]),
+    )
+    return document

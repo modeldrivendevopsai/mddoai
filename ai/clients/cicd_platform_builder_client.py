@@ -22,6 +22,9 @@ CICD_PLATFORM_BUILDER_URL = required_env("CICD_PLATFORM_BUILDER_URL")
 DOCS_EXTEND_TIMEOUT = 960.0
 # Longer than cicd_platform_builder's own wait on the journal for a publish.
 PUBLISH_TIMEOUT = 60.0
+# Longer than cicd_platform_builder's own waits behind it: retrieval reading the
+# PDF, then the journal keeping its text.
+PDF_UPLOAD_TIMEOUT = 75.0
 
 _BUSINESS_ERROR_CODES = (400, 404, 409)
 
@@ -248,6 +251,16 @@ def promote_psm_constraints(constraints: list[str]) -> dict:
 
 def resolve_psm_mode(platform_description: str) -> dict:
     return _request("GET", "/psm/resolve-mode", params={"platform_description": platform_description}).json()
+
+
+def upload_docs_pdf(filename: str, content: bytes) -> dict:
+    """POSTs documentation uploaded as a PDF to /docs/pdf-uploads. Returns
+    {"document_upload", "filename", "page_count"}; a refused file (not a PDF, no
+    text, too large) raises CicdPlatformBuilderError with the reason. A long PDF
+    takes retrieval a while to read, hence the longer timeout."""
+    return _request(
+        "POST", "/docs/pdf-uploads", timeout=PDF_UPLOAD_TIMEOUT, files={"file": (filename, content, "application/pdf")}
+    ).json()
 
 
 def upload_psm_attachment_file(filename: str, content: bytes) -> str:

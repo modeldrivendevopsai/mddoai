@@ -293,3 +293,15 @@ CLEAN_CONTENT_PROMPT: >-
   must be returned byte-for-byte as given. If a page has no chrome left to remove, return
   it completely unchanged. Respond with ONLY the cleaned markdown, no preamble, no
   explanation, no code fence wrapping the whole response.
+
+# --- Uploaded PDF documentation (POST /convert/pdf) ------------------------------
+
+# The largest PDF an upload may be, in bytes: 5 MiB, the same as the agents'
+# attachment uploads, so the UI proxy's body-size limit (UI_MAX_BODY_SIZE, set
+# just above that) lets it through with no change.
+MAX_PDF_BYTES: 5242880
+
+# Only the first MAX_PDF_PAGES pages of a PDF are read, so one upload cannot keep
+# the service busy for long. Measured: about 10 ms a page for a text PDF (300
+# pages in 2.9 s), so 500 pages stays far inside the upload's timeout.
+MAX_PDF_PAGES: 500

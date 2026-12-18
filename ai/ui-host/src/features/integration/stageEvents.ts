@@ -38,5 +38,6 @@ export function originalDocsInput(
   if (typeof data.max_depth === "number") docsOptions.max_depth = data.max_depth
   if (typeof data.force_refresh === "boolean") docsOptions.force_refresh = data.force_refresh
   if (typeof data.mock === "boolean") docsOptions.mock = data.mock
+  if (typeof data.document_upload === "string") docsOptions.document_upload = data.document_upload
   return { platformDescription: data.platform_description, seedUrl: data.seed_url, docsOptions }
 }

@@ -71,8 +71,8 @@ class StageInfo:
 STAGE_DETAILS: dict[str, StageInfo] = {
     "docs": StageInfo(
         description="fetches the platform's real documentation (a real call to retrieval).",
-        input="a seed URL for the platform's own documentation",
-        output="the crawled documentation, as raw markdown",
+        input="a seed URL for the platform's own documentation, or a PDF of it",
+        output="the crawled (or read) documentation, as raw markdown",
         real=True,
     ),
     "serialization": StageInfo(

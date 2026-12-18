@@ -32,6 +32,9 @@ class StartRequest(BaseModel):
     platform_description: str
     seed_url: str
     model: str | None = None
+    # The name /docs/pdf-uploads returned: the run reads that PDF's text instead of
+    # crawling seed_url, which may then be empty.
+    document_upload: str | None = None
     hint: str | None = None
     exclude_urls: list[str] | None = None
     max_pages: int | None = Field(default=None, ge=1)
@@ -180,7 +183,8 @@ def start_endpoint(request: StartRequest):
     if runs.current().busy:
         raise HTTPException(status_code=409, detail=_BUSY_DETAIL)
     docs_options = request.model_dump(
-        include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock"}, exclude_none=True
+        include={"document_upload", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock"},
+        exclude_none=True,
     )
     try:
         return runs.start_pipeline(request.platform_description, request.seed_url, request.model, docs_options)
