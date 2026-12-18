@@ -424,6 +424,7 @@ export default function IntegrationScreen({ onBack }: IntegrationScreenProps) {
                 onStart={(platformName, documentationUrl, docsOptions) =>
                   start(platformName, documentationUrl, model ?? undefined, docsOptions)
                 }
+                onUploadPdf={orchestratorService.uploadDocumentationPdf}
               />
             </RemoteBoundary>
           ) : (

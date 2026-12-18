@@ -10,7 +10,7 @@ folder-boundaries section for the `ui-` naming convention.
 
 ## What this exposes
 
-`DocsStagePanel` (the docs stage's output review) and `DocsStartForm` (its own `FormField.tsx` primitives, internal to this package) — the one thing shown *before* any run exists, since almost every field it collects is the docs stage's own real retrieval input. The one asymmetric remote: every other stage exposes a single panel, this one exposes two.
+`DocsStagePanel` (the docs stage's output review) and `DocsStartForm` (its own `FormField.tsx` primitives and `PdfDropField.tsx`, the "drop PDF here, or browse" alternative to a documentation URL, internal to this package) — the one thing shown *before* any run exists, since almost every field it collects is the docs stage's own real retrieval input. The one asymmetric remote: every other stage exposes a single panel, this one exposes two.
 
 ## Type sharing
 

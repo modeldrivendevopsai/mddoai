@@ -165,3 +165,41 @@ def test_fetch_page_rejects_invalid_url():
         response = client.post("/fetch/page", json={"url": "not a url"})
     assert response.status_code == 422
     mock_fetch.assert_not_called()
+
+
+# --- /convert/pdf: a real upload, read by the real reader --------------------------
+
+
+def _upload(content: bytes, filename: str = "manual.pdf"):
+    return client.post("/convert/pdf", files={"file": (filename, content, "application/pdf")})
+
+
+def test_convert_pdf_returns_the_text():
+    from tests.pdf_samples import text_pdf
+
+    line = "artifacts: files a job keeps after it finishes, passed to later stages"
+    # Four pages, enough text to pass the service's content floor.
+    response = _upload(text_pdf([line] * 4))
+    assert response.status_code == 200
+    assert response.json()["page_count"] == 4
+    assert line in response.json()["text"]
+
+
+def test_convert_pdf_refuses_a_file_that_is_not_a_pdf_with_422():
+    response = _upload(b"plain text, renamed", filename="notes.pdf")
+    assert response.status_code == 422
+    assert "notes.pdf" in response.json()["detail"]
+
+
+def test_convert_pdf_refuses_a_pdf_with_no_text_with_422():
+    from tests.pdf_samples import text_pdf
+
+    response = _upload(text_pdf([""]))
+    assert response.status_code == 422
+    assert "no text" in response.json()["detail"]
+
+
+def test_convert_pdf_refuses_a_file_over_the_limit_with_413():
+    with patch.object(main, "MAX_PDF_BYTES", 10):
+        response = _upload(b"%PDF-1.4\n" + b"x" * 100)
+    assert response.status_code == 413

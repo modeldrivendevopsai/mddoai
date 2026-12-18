@@ -1,10 +1,14 @@
 import { useState } from "react"
 import { Button } from "design-system"
 import { TextField, NumberField, TextAreaField } from "./FormField"
-import type { DocsOptions } from "orchestrator-types"
+import { PdfDropField } from "./PdfDropField"
+import type { DocsOptions, UploadedDocument } from "orchestrator-types"
 
 interface DocsStartFormProps {
   onStart: (platformName: string, documentationUrl: string, docsOptions?: DocsOptions) => void
+  // Uploads and reads a PDF of the documentation, the alternative to a URL.
+  // Left out, the form offers the URL only.
+  onUploadPdf?: (file: File) => Promise<UploadedDocument>
 }
 
 function parseExcludeUrls(text: string): string[] {
@@ -36,9 +40,11 @@ const MOCK_DOCUMENTATION_URL = "https://example.com/mock-docs"
 // next to DocsStagePanel.tsx (its output-review counterpart), not merged
 // into it: input-collection and output-review are different enough shapes
 // that one function handling both would be doing two jobs.
-export function DocsStartForm({ onStart }: DocsStartFormProps) {
+export function DocsStartForm({ onStart, onUploadPdf }: DocsStartFormProps) {
   const [platformName, setPlatformName] = useState("")
   const [documentationUrl, setDocumentationUrl] = useState("")
+  // A run reads either a URL or an uploaded PDF: filling one disables the other.
+  const [document, setDocument] = useState<UploadedDocument | null>(null)
   const [maxPages, setMaxPages] = useState("")
   const [maxDepth, setMaxDepth] = useState("")
   const [hint, setHint] = useState("")
@@ -47,7 +53,7 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
   const [mock, setMock] = useState(false)
   // Mock doesn't need real input (see randomMockPlatformName() above) —
   // only require the fields to be filled when mock is off.
-  const canSubmit = mock || (platformName.trim() && documentationUrl.trim())
+  const canSubmit = mock || (platformName.trim() && (documentationUrl.trim() || document))
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -56,8 +62,10 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
     // blank — canSubmit above already guarantees that can only happen with
     // mock checked, so this never overwrites a real value the human typed.
     const finalPlatformName = platformName.trim() || randomMockPlatformName()
-    const finalDocumentationUrl = documentationUrl.trim() || MOCK_DOCUMENTATION_URL
+    // An uploaded PDF goes with an empty URL: the backend reads the PDF instead.
+    const finalDocumentationUrl = document ? "" : documentationUrl.trim() || MOCK_DOCUMENTATION_URL
     const docsOptions: DocsOptions = {}
+    if (document) docsOptions.document_upload = document.document_upload
     if (maxPages) docsOptions.max_pages = Number(maxPages)
     if (maxDepth) docsOptions.max_depth = Number(maxDepth)
     if (hint.trim()) docsOptions.hint = hint.trim()
@@ -95,7 +103,29 @@ export function DocsStartForm({ onStart }: DocsStartFormProps) {
         value={documentationUrl}
         placeholder="https://www.jetbrains.com/help/teamcity/"
         onChange={setDocumentationUrl}
+        disabled={document !== null}
       />
+      {onUploadPdf && (
+        <>
+          <div
+            aria-hidden
+            style={{
+              alignSelf: "center",
+              fontFamily: "var(--font-sans)",
+              fontSize: 13,
+              color: "var(--text-muted)",
+            }}
+          >
+            or
+          </div>
+          <PdfDropField
+            document={document}
+            onUpload={onUploadPdf}
+            onChange={setDocument}
+            disabled={documentationUrl.trim() !== ""}
+          />
+        </>
+      )}
 
       <details>
         <summary

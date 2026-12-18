@@ -4,12 +4,14 @@ called directly against runs.current(), not through an IntegrationRun
 method (see stages/docs/actions.py's own docstring for why this action
 lives with its stage instead).
 """
-from fastapi import APIRouter, HTTPException
+import httpx
+from fastapi import APIRouter, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from clients.agent_service_errors import AgentServiceError
 from cicd_platform_builder import runs
 from cicd_platform_builder.pipeline import BusyError
-from cicd_platform_builder.stages.docs import actions
+from cicd_platform_builder.stages.docs import actions, uploads
 
 router = APIRouter(prefix="/docs")
 
@@ -52,3 +54,28 @@ def extend_endpoint(request: ExtendRequest):
         raise HTTPException(status_code=400, detail=str(e))
     finally:
         run.release_busy()
+
+
+@router.post("/pdf-uploads")
+def upload_pdf_endpoint(file: UploadFile):
+    """Documentation uploaded as a PDF: reads its text and keeps it, returning the
+    name to start a run with (/start's document_upload). 400 with retrieval's
+    reason when it refuses the file (not a PDF, no text, too large). A plain def,
+    so FastAPI runs it in a worker thread: the calls to retrieval and the journal
+    block, and must not hold up every other request meanwhile."""
+    content = file.file.read()
+    try:
+        return uploads.save_pdf(file.filename or "document.pdf", content)
+    except AgentServiceError as e:
+        # The journal refuses text over its upload limit.
+        if e.status_code != 413:
+            raise
+        raise HTTPException(status_code=400, detail="The PDF holds more text than can be kept. Upload a shorter part of it.")
+    except httpx.HTTPStatusError as e:
+        if not e.response.is_client_error:
+            raise
+        try:
+            detail = e.response.json().get("detail", e.response.text)
+        except ValueError:
+            detail = e.response.text
+        raise HTTPException(status_code=400, detail=detail)

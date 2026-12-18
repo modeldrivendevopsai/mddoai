@@ -48,10 +48,11 @@ declare module "uiRemoteStageDocs/DocsStagePanel" {
 }
 
 declare module "uiRemoteStageDocs/DocsStartForm" {
-  import type { DocsOptions } from "orchestrator-types"
+  import type { DocsOptions, UploadedDocument } from "orchestrator-types"
 
   export interface DocsStartFormProps {
     onStart: (platformName: string, documentationUrl: string, docsOptions?: DocsOptions) => void
+    onUploadPdf?: (file: File) => Promise<UploadedDocument>
   }
 
   export function DocsStartForm(props: DocsStartFormProps): React.JSX.Element

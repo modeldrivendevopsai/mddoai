@@ -86,6 +86,12 @@ MAX_PAGES_LIMIT = int(_config["MAX_PAGES_LIMIT"])
 DEFAULT_MAX_DEPTH = int(_config["DEFAULT_MAX_DEPTH"])
 MAX_DEPTH_LIMIT = int(_config["MAX_DEPTH_LIMIT"])
 
+# Uploaded PDFs (main.py's /convert/pdf). The same content floor as a fetched page
+# decides whether a PDF had any text to read.
+MAX_PDF_BYTES = int(_config["MAX_PDF_BYTES"])
+MAX_PDF_PAGES = int(_config["MAX_PDF_PAGES"])
+MIN_USABLE_CONTENT_CHARS = _MIN_USABLE_CONTENT_CHARS
+
 
 
 def _require_positive(name: str, value: int | float) -> None:
@@ -108,6 +114,8 @@ _require_positive("CLEAN_CHUNK_SIZE", _CLEAN_CHUNK_SIZE)
 _require_positive("CLEAN_CONCURRENCY", _CLEAN_CONCURRENCY)
 _require_positive("CLEAN_CACHE_MAX_SIZE", _CLEAN_CACHE_MAX_SIZE)
 _require_positive("TOP_K_LINKS", _TOP_K_LINKS)
+_require_positive("MAX_PDF_BYTES", MAX_PDF_BYTES)
+_require_positive("MAX_PDF_PAGES", MAX_PDF_PAGES)
 _require_unit_interval("CONTENT_FILTER_THRESHOLD", _CONTENT_FILTER_THRESHOLD)
 _require_unit_interval("CONFIDENCE_THRESHOLD", _CONFIDENCE_THRESHOLD)
 _require_unit_interval("SATURATION_THRESHOLD", _SATURATION_THRESHOLD)

@@ -14,6 +14,7 @@ actions.py's own module docstring for the real reasoning behind that split.
 import os
 
 from clients import retrieval_client
+from cicd_platform_builder.stages.docs import uploads
 
 # Opt-in only (unset by default, so a real `docker compose up` still runs the
 # real crawl): when set, docs_stage() skips retrieval entirely and returns
@@ -45,11 +46,15 @@ def docs_stage(context: dict) -> str:
     instead).
     """
     seed_url = context.get("seed_url", "")
+    document_upload = context.get("document_upload")
     if _STUB_DOCS or context.get("mock"):
+        source = uploads.display_name(document_upload) if document_upload else seed_url
         return (
-            f"[MOCKED] Skipped the real crawl of {seed_url}. "
+            f"[MOCKED] Skipped the real crawl of {source}. "
             f"This is placeholder output for testing the pipeline's mechanics, not real documentation."
         )
+    if document_upload:
+        return _uploaded_document(document_upload)
     if not seed_url:
         # A real, actionable failure instead of retrieval's own generic 422
         # for an empty/invalid URL: this stage has nothing to crawl without
@@ -82,3 +87,13 @@ def docs_stage(context: dict) -> str:
         )
     content = "\n\n".join(f"# {p['url']}\n{p['markdown']}" for p in pages)
     return f"Fetched {len(pages)} page(s) from {seed_url}, confidence {confidence:.2f}.\n\n{content}"
+
+
+def _uploaded_document(name: str) -> str:
+    """The docs stage's output for a run started from an uploaded PDF instead of a
+    URL: the text read from it at upload, with nothing crawled."""
+    markdown = uploads.read_document(name)
+    if markdown is None:
+        raise ValueError(f"The uploaded documentation {name!r} is no longer kept. Upload the PDF again.")
+    filename = uploads.display_name(name)
+    return f"Read the uploaded PDF {filename}.\n\n# {filename}\n{markdown}"

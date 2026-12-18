@@ -82,3 +82,63 @@ def test_extend_endpoint_maps_wrong_stage_to_400():
 
     assert exc_info.value.status_code == 400
     assert "docs" in exc_info.value.detail
+
+
+# --- /docs/pdf-uploads, through the real app and the real journal ----------------
+
+
+def test_pdf_upload_endpoint_returns_the_name_to_start_a_run_with():
+    from unittest.mock import MagicMock
+
+    from fastapi.testclient import TestClient
+
+    from cicd_platform_builder.main import app
+
+    converted = MagicMock()
+    converted.json.return_value = {"text": "stages\nThe order jobs run in.", "page_count": 2, "total_pages": 2}
+    converted.raise_for_status.return_value = None
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.return_value = converted
+        response = TestClient(app).post(
+            "/docs/pdf-uploads", files={"file": ("manual.pdf", b"%PDF-1.4", "application/pdf")}
+        )
+    assert response.status_code == 200
+    assert response.json()["filename"] == "manual.pdf"
+    assert response.json()["page_count"] == 2
+    assert response.json()["document_upload"].endswith("-manual.md")
+
+
+def test_pdf_upload_endpoint_turns_a_refusal_into_400_with_the_reason():
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from cicd_platform_builder.main import app
+
+    refused = httpx.Response(
+        422, json={"detail": "notes.pdf: the file is not a PDF"},
+        request=httpx.Request("POST", "http://retrieval/convert/pdf"),
+    )
+    with patch.object(retrieval_client.httpx, "post", return_value=refused):
+        response = TestClient(app).post("/docs/pdf-uploads", files={"file": ("notes.pdf", b"text", "text/plain")})
+    assert response.status_code == 400
+    assert response.json()["detail"] == "notes.pdf: the file is not a PDF"
+
+
+def test_pdf_upload_endpoint_turns_text_too_large_to_keep_into_400():
+    from unittest.mock import MagicMock
+
+    from fastapi.testclient import TestClient
+
+    from clients import journal_client
+    from clients.agent_service_errors import AgentServiceError
+    from cicd_platform_builder.main import app
+
+    converted = MagicMock()
+    converted.json.return_value = {"text": "x" * 100, "page_count": 1, "total_pages": 1}
+    with patch.object(retrieval_client, "httpx") as mock_httpx, patch.object(
+        journal_client, "save_upload", side_effect=AgentServiceError(413, "too large")
+    ):
+        mock_httpx.post.return_value = converted
+        response = TestClient(app).post("/docs/pdf-uploads", files={"file": ("big.pdf", b"%PDF-", "application/pdf")})
+    assert response.status_code == 400
+    assert "more text than can be kept" in response.json()["detail"]
