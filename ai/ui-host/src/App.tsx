@@ -5,6 +5,7 @@ import IntegrationScreen from "@/screens/IntegrationScreen"
 import PipelinesScreen from "@/screens/PipelinesScreen"
 import PlatformScreen from "@/screens/PlatformScreen"
 import PlatformsScreen from "@/screens/PlatformsScreen"
+import SettingsScreen from "@/screens/SettingsScreen"
 import { AppShell } from "@/layout/AppShell"
 import { SidebarTabProvider } from "@/layout/SidebarTabProvider"
 import { StartScreen } from "@/screens/StartScreen"
@@ -87,6 +88,13 @@ function PlatformScreenRoute() {
 function IntegrationScreenRoute() {
   const navigate = useNavigate()
   return <IntegrationScreen onBack={() => navigate(ROUTES.platforms)} />
+}
+
+// The LLM keys and chain. Reached from the top bar on any screen; its header
+// goes back to the start screen.
+function SettingsScreenRoute() {
+  const navigate = useNavigate()
+  return <SettingsScreen onBack={() => navigate(ROUTES.start)} />
 }
 
 function PipelinesScreenRoute() {
@@ -208,6 +216,14 @@ function App() {
             element={
               <AppShellRoute>
                 <IntegrationScreenRoute />
+              </AppShellRoute>
+            }
+          />
+          <Route
+            path={ROUTES.settings}
+            element={
+              <AppShellRoute>
+                <SettingsScreenRoute />
               </AppShellRoute>
             }
           />

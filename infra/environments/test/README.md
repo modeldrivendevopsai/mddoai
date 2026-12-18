@@ -77,7 +77,7 @@ Cloudflare. Steps 1 and 2 can then happen in either order.
       - `UI_PORT` and `AI_LAYER_PORT` must differ from the dev environment's.
       - `TUNNEL_TOKEN` is the tunnel token, `OAUTH2_CLIENT_ID` and `OAUTH2_CLIENT_SECRET` come from the OAuth app.
       - `GITHUB_USERS` holds the GitHub usernames that may log in, exactly as on their profiles (same capitals), separated by commas without spaces.
-   2. In the file `MDDOAI_LLM_KEYS_FILE` names (setup points it at `ai/ai-layer/.env` in the clone), fill in the LLM API keys. To use the same keys as the dev environment, copy the file its `config.env` names over this one.
+   2. In the file `MDDOAI_LLM_KEYS_FILE` names (setup points it at `ai/ai-layer/.env` in the clone), fill in the LLM API keys. To use the same keys as the dev environment, copy the file its `config.env` names over this one. Setup also put a fresh `MDDOAI_KEYS_ENCRYPTION_KEY` in it, which ai-layer encrypts the keys it stores with: keep it, because a new one makes every stored key unreadable. The keys in this file are read only on the first start; after that they are managed on the LLM settings page.
 4. Start it:
 
    ```sh

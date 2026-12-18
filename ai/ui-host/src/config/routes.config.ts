@@ -8,6 +8,7 @@ export const ROUTES = {
   newPipeline: '/generate/new',
   platforms: '/platforms',
   integration: '/integration',
+  settings: '/settings',
 } as const;
 
 /** A saved pipeline's screen. */

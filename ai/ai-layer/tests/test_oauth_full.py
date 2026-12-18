@@ -212,7 +212,7 @@ def _call_chat_with_auth_error(message: str):
 
     def raise_it(*args, **kwargs):
         raise _litellm_for_errors.AuthenticationError(
-            message=message, llm_provider="anthropic", model=rr._subscription_model
+            message=message, llm_provider="anthropic", model=next(iter(rr._oauth_models))
         )
 
     with mock_patch.object(rr, "_router") as mock_router:
@@ -434,56 +434,67 @@ check(
 
 print("\n=== Section 8: Token refresh ===")
 
-rr8 = _reload_router_with_subscription()
+# The router reads a login-file token fresh before each call and rebuilds only
+# when it changed. These check the rebuild swaps the key without duplicating
+# the deployment or touching other entries.
 
-gemini_key_before = next(
-    (d["litellm_params"].get("api_key") for d in rr8._router.get_model_list()
-     if d["model_name"] == "gemini-flash"),
-    None,
-)
+def _reload_router_with_login_file():
+    reload_config({
+        "CLAUDE_CODE_OAUTH_TOKEN": None, "GOOGLE_API_KEY": "gk-free",
+        "MISTRAL_API_KEY": None, "CEREBRAS_API_KEY": None, "GROQ_API_KEY": None, "ANTHROPIC_API_KEY": None,
+    }, home_dir=make_creds_home("sk-ant-oat01-fromfile-start"))
+    import router.router as rr
+    return rr
+
+
+def _keys_for(rr, model):
+    return [d["litellm_params"].get("api_key") for d in rr._router.get_model_list()
+            if d["litellm_params"]["model"] == model]
+
+
+SUB_MODEL = "anthropic/claude-haiku-4-5"
+GEMINI_MODEL = "gemini/gemini-3.5-flash-lite"
+
+rr8 = _reload_router_with_login_file()
+with mock_patch.object(rr8, "_get_oauth_token", return_value="sk-ant-oat01-start"):
+    rr8.reload_chain()
+gemini_key_before = _keys_for(rr8, GEMINI_MODEL)
 
 with mock_patch.object(rr8, "_get_oauth_token", return_value="sk-ant-oat01-refreshed"):
-    rr8._refresh_subscription_token()
-
-sub_deployments = [d for d in rr8._router.get_model_list() if d["model_name"] == "claude-subscription"]
+    rr8._refresh_login_file_token()
 check(
-    "8a  Refresh updates the subscription key in place",
-    len(sub_deployments) == 1 and sub_deployments[0]["litellm_params"].get("api_key") == "sk-ant-oat01-refreshed",
-    f"deployments={[d['litellm_params'].get('api_key') for d in sub_deployments]}",
+    "8a  A changed login-file token replaces the subscription key",
+    _keys_for(rr8, SUB_MODEL) == ["sk-ant-oat01-refreshed"],
+    f"keys={_keys_for(rr8, SUB_MODEL)}",
 )
 
 with mock_patch.object(rr8, "_get_oauth_token", return_value="sk-ant-oat01-refreshed-again"):
-    rr8._refresh_subscription_token()
-    rr8._refresh_subscription_token()
-
-sub_deployments_after = [d for d in rr8._router.get_model_list() if d["model_name"] == "claude-subscription"]
+    rr8._refresh_login_file_token()
+    rr8._refresh_login_file_token()
 check(
     "8b  Repeated refreshes don't accumulate duplicate deployments",
-    len(sub_deployments_after) == 1,
-    f"deployment count={len(sub_deployments_after)}",
-)
-
-gemini_key_after = next(
-    (d["litellm_params"].get("api_key") for d in rr8._router.get_model_list()
-     if d["model_name"] == "gemini-flash"),
-    None,
+    len(_keys_for(rr8, SUB_MODEL)) == 1,
+    f"deployment count={len(_keys_for(rr8, SUB_MODEL))}",
 )
 check(
-    "8c  Refreshing the subscription key leaves other providers untouched",
-    gemini_key_after == gemini_key_before,
-    f"before={gemini_key_before!r} after={gemini_key_after!r}",
+    "8c  Refreshing the subscription key leaves other entries untouched",
+    _keys_for(rr8, GEMINI_MODEL) == gemini_key_before,
+    f"before={gemini_key_before!r} after={_keys_for(rr8, GEMINI_MODEL)!r}",
 )
 
 with mock_patch.object(rr8, "_get_oauth_token", return_value=None):
-    pre_refresh = [d["litellm_params"].get("api_key") for d in rr8._router.get_model_list()
-                   if d["model_name"] == "claude-subscription"]
-    rr8._refresh_subscription_token()
-    post_refresh = [d["litellm_params"].get("api_key") for d in rr8._router.get_model_list()
-                    if d["model_name"] == "claude-subscription"]
+    pre_refresh = _keys_for(rr8, SUB_MODEL)
+    rr8._refresh_login_file_token()
+    post_refresh = _keys_for(rr8, SUB_MODEL)
 check(
     "8d  A falsy fresh token (e.g. file briefly unreadable) doesn't clobber the last-known-good key",
     pre_refresh == post_refresh,
     f"pre={pre_refresh} post={post_refresh}",
+)
+
+check(
+    "8e  The store keeps a pointer to the login file, not a copy of its token",
+    any(e["api_key"] == rr8.CLAUDE_LOGIN_FILE for e in rr8.store.enabled_chain()),
 )
 
 # ── Summary ───────────────────────────────────────────────────────────────────
