@@ -1,7 +1,5 @@
 """pipeline_checks.py: the checklist for a generated file. Real YAML in, nothing
 mocked."""
-import time
-
 import pytest
 
 from check_results import MAX_DETAILS, check
@@ -31,10 +29,19 @@ def test_yaml_that_does_not_parse_fails_and_says_which_line():
     assert "line" in result["checks"][0]["details"][0]
 
 
-def test_a_second_document_in_the_file_is_named_as_the_problem():
-    result = check_pipeline("a: 1\n---\nb: 2\n", ".yml")
+def test_a_job_named_twice_is_a_failed_yaml_check_that_names_it():
+    result = check_pipeline("build-job:\n  script: [a]\nbuild-job:\n  script: [b]\n", ".gitlab-ci.yml")
 
-    assert result["checks"][0]["details"] == ["expected a single document in the stream, but found another document (line 2)"]
+    assert result["valid"] is False
+    assert _statuses(result) == {"yaml": "fail"}
+    assert "build-job" in result["checks"][0]["details"][0]
+
+
+def test_a_file_the_reader_cannot_handle_is_a_failed_check_not_an_error():
+    result = check_pipeline("a: " + "9" * 5000 + "\n", ".yml")
+
+    assert result["valid"] is False
+    assert _statuses(result) == {"yaml": "fail"}
 
 
 def test_the_check_is_by_the_files_ending_not_its_name():
@@ -53,50 +60,9 @@ def test_a_file_with_nothing_in_it_is_still_valid_yaml(content):
     assert check_pipeline(content, ".yml")["valid"] is True
 
 
-def test_anchors_and_merge_keys_are_valid_yaml():
-    content = ".defaults: &defaults\n  image: node\nbuild:\n  <<: *defaults\n  script: [make]\n"
-
-    assert check_pipeline(content, ".yml")["valid"] is True
-
-
-@pytest.mark.parametrize(
-    "content",
-    [
-        "a: " + "9" * 5000 + "\n",
-        "? [a, b]\n: x\n",
-        "[" * 5000 + "]" * 5000,
-        "a: !!python/object:os.system x\n",
-        "a: !!timestamp abc\n",
-        "a: !!bool maybe\n",
-    ],
-    ids=[
-        "a number too long to read",
-        "a list as a setting name",
-        "nested too deeply",
-        "a python tag",
-        "a timestamp that is not one",
-        "a boolean that is not one",
-    ],
-)
-def test_content_the_yaml_reader_cannot_handle_is_a_failed_check_not_an_error(content):
-    result = check_pipeline(content, ".yml")
-
-    assert result["valid"] is False
-    assert _statuses(result) == {"yaml": "fail"}
-
-
-def test_nested_merges_that_would_expand_enormously_are_checked_in_no_time():
-    # Each level merges the one before it ten times, so expanding the merges
-    # would take ten times as long per level.
-    lines = ["a0: &a0 {x: 1}"]
-    for level in range(1, 21):
-        lines.append(f"a{level}: &a{level} {{<<: [{', '.join([f'*a{level - 1}'] * 10)}]}}")
-    started = time.monotonic()
-
-    result = check_pipeline("\n".join(lines) + "\n", ".yml")
-
-    assert result["valid"] is True
-    assert time.monotonic() - started < 2
+def test_the_schema_check_runs_only_on_valid_yaml():
+    assert check_pipeline("a: [b\n", ".yml", '{"type": "object"}')["checks"][1]["details"] == ["The file is not valid YAML."]
+    assert check_pipeline("a: b\n", ".yml", '{"type": "array"}')["valid"] is False
 
 
 def test_a_check_with_many_problems_lists_only_the_first_few():

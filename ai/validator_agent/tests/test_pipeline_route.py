@@ -43,6 +43,13 @@ def test_a_failing_pipeline_is_still_a_normal_200_answer():
     assert response.json()["valid"] is False
 
 
+def test_a_job_named_twice_is_invalid_even_with_a_schema():
+    body = _post(content="job:\n  script: [a]\njob:\n  script: [b]\n", platform_schema='{"type": "object"}').json()
+
+    assert body["valid"] is False
+    assert [(c["id"], c["status"]) for c in body["checks"]] == [("yaml", "fail"), ("schema", "skipped")]
+
+
 def test_a_file_that_is_not_yaml_is_skipped():
     body = _post(filename="Jenkinsfile").json()
 

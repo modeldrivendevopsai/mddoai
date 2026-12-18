@@ -103,14 +103,16 @@ The content is untrusted, so it is parsed with DOCTYPE declarations rejected out
 ]}
 ```
 
-Checks a generated pipeline file. It is plain Python, with no JVM. There are two checks, in order:
+Checks a generated pipeline file. It is plain Python, with no JVM. The file is read once, as
+YAML 1.2, and both checks work on that reading. The checks, in order:
 
-1. `yaml`: the file parses as YAML.
+1. `yaml`: the file is valid YAML. The reader follows the YAML specification, so a key written
+   twice at the same level fails. So does a file that refers to itself through an anchor, or whose
+   anchors and merge keys expand to too many values.
 2. `schema` (`schema_check.py`): the file follows `platform_schema`, the platform's JSON Schema
-   as JSON text. Each detail is one error, as `<JSON path>: <message>`. The file is read as
-   YAML 1.2, so `on:` stays a key, as GitHub Actions needs. The schema's `$ref`s are resolved
-   inside the schema only, never fetched. Without `platform_schema` there is no schema check.
-   When the YAML check failed, it is skipped.
+   as JSON text. Each detail is one error, as `<JSON path>: <message>`. The schema's `$ref`s are
+   resolved inside the schema only, never fetched. Without `platform_schema` there is no schema
+   check. When the YAML check failed, it is skipped.
 
 Only `.yml` and `.yaml` files can be checked: any other file gets one skipped check. A check that
 cannot be made is `skipped`, never `pass`, and its detail says why.
@@ -182,7 +184,7 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Window
 pytest
 ```
 
-The fast suite (`test_main.py`, `test_validator_runner.py`) mocks the subprocess boundary and needs no JDK. `test_pipeline_checks.py`, `test_schema_check.py` and `test_pipeline_route.py` run plain Python and mock nothing. `test_integration_real_jvm.py` spawns a real `java` process against real fixtures. It auto-skips unless a JDK is on `PATH` and `VALIDATOR_LIB_DIR` (or its default, `../../main/build/install/com.mddoai/lib`) actually exists, so plain `pytest` always runs standalone. To exercise the real path:
+The fast suite (`test_main.py`, `test_validator_runner.py`) mocks the subprocess boundary and needs no JDK. `test_yaml_reader.py`, `test_pipeline_checks.py`, `test_schema_check.py` and `test_pipeline_route.py` run plain Python on real YAML. `test_integration_real_jvm.py` spawns a real `java` process against real fixtures. It auto-skips unless a JDK is on `PATH` and `VALIDATOR_LIB_DIR` (or its default, `../../main/build/install/com.mddoai/lib`) actually exists, so plain `pytest` always runs standalone. To exercise the real path:
 ```
 cd main && ./gradlew installDist
 cd ai/validator_agent && VALIDATOR_LIB_DIR=../../main/build/install/com.mddoai/lib pytest
