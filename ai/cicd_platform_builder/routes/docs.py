@@ -60,9 +60,10 @@ def extend_endpoint(request: ExtendRequest):
 def upload_pdf_endpoint(file: UploadFile):
     """Documentation uploaded as a PDF: reads its text and keeps it, returning the
     name to start a run with (/start's document_upload). 400 with retrieval's
-    reason when it refuses the file (not a PDF, no text, too large). A plain def,
-    so FastAPI runs it in a worker thread: the calls to retrieval and the journal
-    block, and must not hold up every other request meanwhile."""
+    reason when it refuses the file (not a PDF, no text, too large), 504 when
+    reading it takes too long. A plain def, so FastAPI runs it in a worker
+    thread: the calls to retrieval and the journal block, and must not hold up
+    every other request meanwhile."""
     content = file.file.read()
     try:
         return uploads.save_pdf(file.filename or "document.pdf", content)
@@ -71,6 +72,9 @@ def upload_pdf_endpoint(file: UploadFile):
         if e.status_code != 413:
             raise
         raise HTTPException(status_code=400, detail="The PDF holds more text than can be kept. Upload a shorter part of it.")
+    except httpx.TimeoutException:
+        # A long PDF dense with tables can take retrieval longer than the upload waits.
+        raise HTTPException(status_code=504, detail="Reading the PDF took too long. Upload a shorter part of it.")
     except httpx.HTTPStatusError as e:
         if not e.response.is_client_error:
             raise

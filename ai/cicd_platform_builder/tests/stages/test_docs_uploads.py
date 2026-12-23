@@ -26,7 +26,7 @@ MARKDOWN = "## Keywords\n\nstages: the order jobs run in.\n\nrules: when a job r
 
 def _retrieval_returns(markdown: str = MARKDOWN, page_count: int = 3) -> MagicMock:
     response = MagicMock()
-    response.json.return_value = {"text": markdown, "page_count": page_count, "total_pages": page_count}
+    response.json.return_value = {"markdown": markdown, "page_count": page_count, "total_pages": page_count}
     response.raise_for_status.return_value = None
     return response
 

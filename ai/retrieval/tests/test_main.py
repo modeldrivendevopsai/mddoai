@@ -182,7 +182,7 @@ def test_convert_pdf_returns_the_text():
     response = _upload(text_pdf([line] * 4))
     assert response.status_code == 200
     assert response.json()["page_count"] == 4
-    assert line in response.json()["text"]
+    assert line in response.json()["markdown"]
 
 
 def test_convert_pdf_refuses_a_file_that_is_not_a_pdf_with_422():

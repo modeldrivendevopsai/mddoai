@@ -301,7 +301,8 @@ CLEAN_CONTENT_PROMPT: >-
 # just above that) lets it through with no change.
 MAX_PDF_BYTES: 5242880
 
-# Only the first MAX_PDF_PAGES pages of a PDF are read, so one upload cannot keep
-# the service busy for long. Measured: about 10 ms a page for a text PDF (300
-# pages in 2.9 s), so 500 pages stays far inside the upload's timeout.
-MAX_PDF_PAGES: 500
+# Only the first MAX_PDF_PAGES pages of a PDF are read, so one upload stays
+# inside the time a person waits on it (CONVERT_PDF_TIMEOUT in the retrieval
+# client, 30 s). Measured: about 90 ms a page with fonts, positions and tables
+# read (100 pages in 9 s), so 200 pages take about 18 s.
+MAX_PDF_PAGES: 200

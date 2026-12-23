@@ -120,9 +120,10 @@ async def fetch_page_endpoint(request: FetchPageRequest) -> Page:
 
 @app.post("/convert/pdf", response_model=PdfDocument)
 async def convert_pdf_endpoint(file: UploadFile) -> PdfDocument:
-    """Reads an uploaded PDF's text: documentation that is a file rather than a
-    website. No crawl and no LLM call. 413 over MAX_PDF_BYTES; 422
-    for a file that is not a PDF or has no text to read."""
+    """Reads an uploaded PDF as markdown, with its headings, code blocks and
+    tables rebuilt: documentation that is a file rather than a website. No crawl
+    and no LLM call. 413 over MAX_PDF_BYTES; 422 for a file that is not a PDF or
+    has no text to read."""
     # One byte past the limit is enough to know the file is too large, without
     # reading the rest of it.
     content = await file.read(MAX_PDF_BYTES + 1)
@@ -137,6 +138,6 @@ async def convert_pdf_endpoint(file: UploadFile) -> PdfDocument:
         raise HTTPException(status_code=422, detail=f"{file.filename or 'The file'}: {e}")
     logger.info(
         "POST /convert/pdf done filename=%r pages=%d/%d chars=%d",
-        file.filename, document["page_count"], document["total_pages"], len(document["text"]),
+        file.filename, document["page_count"], document["total_pages"], len(document["markdown"]),
     )
     return document

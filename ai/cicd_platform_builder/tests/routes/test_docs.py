@@ -95,7 +95,7 @@ def test_pdf_upload_endpoint_returns_the_name_to_start_a_run_with():
     from cicd_platform_builder.main import app
 
     converted = MagicMock()
-    converted.json.return_value = {"text": "stages\nThe order jobs run in.", "page_count": 2, "total_pages": 2}
+    converted.json.return_value = {"markdown": "stages\nThe order jobs run in.", "page_count": 2, "total_pages": 2}
     converted.raise_for_status.return_value = None
     with patch.object(retrieval_client, "httpx") as mock_httpx:
         mock_httpx.post.return_value = converted
@@ -134,7 +134,7 @@ def test_pdf_upload_endpoint_turns_text_too_large_to_keep_into_400():
     from cicd_platform_builder.main import app
 
     converted = MagicMock()
-    converted.json.return_value = {"text": "x" * 100, "page_count": 1, "total_pages": 1}
+    converted.json.return_value = {"markdown": "x" * 100, "page_count": 1, "total_pages": 1}
     with patch.object(retrieval_client, "httpx") as mock_httpx, patch.object(
         journal_client, "save_upload", side_effect=AgentServiceError(413, "too large")
     ):
@@ -142,3 +142,16 @@ def test_pdf_upload_endpoint_turns_text_too_large_to_keep_into_400():
         response = TestClient(app).post("/docs/pdf-uploads", files={"file": ("big.pdf", b"%PDF-", "application/pdf")})
     assert response.status_code == 400
     assert "more text than can be kept" in response.json()["detail"]
+
+
+def test_pdf_upload_endpoint_turns_a_slow_read_into_504():
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from cicd_platform_builder.main import app
+
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.side_effect = httpx.ReadTimeout("slow")
+        response = TestClient(app).post("/docs/pdf-uploads", files={"file": ("long.pdf", b"%PDF-", "application/pdf")})
+    assert response.status_code == 504
+    assert "took too long" in response.json()["detail"]

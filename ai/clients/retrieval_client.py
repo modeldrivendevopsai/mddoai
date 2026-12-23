@@ -13,8 +13,8 @@ RETRIEVAL_URL = required_env("RETRIEVAL_URL")
 # enough that a tighter default just trades a slow-but-real answer for a
 # false failure.
 RETRIEVAL_TIMEOUT = 900.0
-# Reading a PDF is local (no crawl, no LLM call), about 10 ms a page, so 30 s is
-# a wide margin for the 500-page limit. A person waits on it in the UI, whose
+# Reading a PDF is local (no crawl, no LLM call), about 90 ms a page, so 30 s is
+# a wide margin for the 200-page limit. A person waits on it in the UI, whose
 # proxy gives up after about 90 seconds.
 CONVERT_PDF_TIMEOUT = 30.0
 

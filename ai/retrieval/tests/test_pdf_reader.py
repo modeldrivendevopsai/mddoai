@@ -2,33 +2,49 @@
 
 Tests verify:
   1. Every page's text comes back, in page order, with the page count.
-  2. Only the first max_pages pages are read.
-  3. Bytes that are not a PDF are refused before the reader runs.
-  4. A PDF with no text (a scanned or blank one) is refused, not returned empty.
-  5. A file that starts like a PDF but is broken is refused with a ValueError.
+  2. Only the first max_pages pages are read, and the total is still reported.
+  3. Bytes that are not a PDF, a broken PDF, and a PDF with no text are refused.
+  4. Lines larger than the body text become markdown headings, one level per
+     size, and a heading that wraps onto two lines stays one heading.
+  5. A short bold line at the body size becomes a heading below the sized ones.
+  6. A run of monospace lines becomes one fenced code block whose indentation
+     comes from where each line starts, even with no spaces written in the PDF
+     (the YAML case from the review of the first version).
+  7. A table with borders becomes a markdown table, each row's cells together.
+  8. Backslashes in code are kept as written.
+  9. A header or footer repeated on every page (a title, a page number) is left
+     out, so it does not become a heading on every page.
+ 10. Two separate headings of one size, one under the other, stay two headings.
+ 11. A bold label run into the text ("Example") is not a heading.
+ 12. Body text that starts like markdown ("# ...") is escaped, so it cannot
+     start a section.
 """
 import pytest
 
 from pdf_reader import convert_pdf
-from tests.pdf_samples import text_pdf
+from tests.pdf_samples import BODY, BOLD, MONO, pdf, text_pdf
 
 LINE_ONE = "stages: build test deploy, each job runs in one stage of the pipeline"
 LINE_TWO = "rules: decide when a job is added to the pipeline, evaluated in order"
+# Courier at 10 pt is 6 pt per character.
+MONO_SIZE, MONO_WIDTH = 10, 6
+
+
+def _markdown(pages, rules=None) -> str:
+    return convert_pdf(pdf(pages, rules), max_pages=10, min_chars=20)["markdown"]
 
 
 def test_reads_every_page_in_order():
     document = convert_pdf(text_pdf([LINE_ONE, LINE_TWO]), max_pages=10, min_chars=20)
     assert document["page_count"] == 2
-    assert LINE_ONE in document["text"]
-    assert LINE_TWO in document["text"]
-    assert document["text"].index(LINE_ONE) < document["text"].index(LINE_TWO)
+    assert document["markdown"].index(LINE_ONE) < document["markdown"].index(LINE_TWO)
 
 
 def test_reads_only_the_first_max_pages():
     document = convert_pdf(text_pdf([LINE_ONE, LINE_TWO]), max_pages=1, min_chars=20)
     assert document["page_count"] == 1
     assert document["total_pages"] == 2
-    assert LINE_TWO not in document["text"]
+    assert LINE_TWO not in document["markdown"]
 
 
 def test_refuses_a_file_that_is_not_a_pdf():
@@ -46,9 +62,106 @@ def test_refuses_a_broken_pdf():
         convert_pdf(b"%PDF-1.4\nthis is not really a pdf", max_pages=10, min_chars=20)
 
 
+def test_larger_lines_become_headings_one_level_per_size():
+    markdown = _markdown([[
+        (BODY, 24, 72, 60, "Tutorial: Create and run your first"),
+        (BODY, 24, 72, 90, "GitLab CI/CD pipeline"),
+        (BODY, 11, 72, 130, LINE_ONE),
+        (BODY, 17, 72, 170, "Prerequisites"),
+        (BODY, 11, 72, 200, LINE_TWO),
+        (BODY, 13, 72, 240, "If you have no runner"),
+        (BODY, 11, 72, 270, LINE_ONE),
+    ]])
+    lines = markdown.splitlines()
+    assert "# Tutorial: Create and run your first GitLab CI/CD pipeline" in lines
+    assert "## Prerequisites" in lines
+    assert "### If you have no runner" in lines
+    assert LINE_ONE in lines and LINE_TWO in lines
+
+
+def test_a_short_bold_line_at_body_size_becomes_a_heading():
+    markdown = _markdown([[
+        (BODY, 11, 72, 60, LINE_ONE),
+        (BOLD, 11, 72, 100, "Variable availability"),
+        (BODY, 11, 72, 130, LINE_TWO),
+        (BOLD, 11, 72, 160, "Note: this bold sentence is emphasis, not a heading."),
+    ]])
+    lines = markdown.splitlines()
+    assert "# Variable availability" in lines
+    assert "Note: this bold sentence is emphasis, not a heading." in lines
+
+
+def test_monospace_lines_become_a_fenced_block_indented_by_position():
+    code = [(0, "build-job:"), (1, "stage: build"), (1, "script:"), (2, '- echo "Hello"'), (0, "test-job:")]
+    lines = [(BODY, 11, 72, 60, "Paste this sample code into .gitlab-ci.yml, at the root of the repository:")]
+    lines += [
+        (MONO, MONO_SIZE, 72 + 2 * depth * MONO_WIDTH, 90 + 14 * n, text) for n, (depth, text) in enumerate(code)
+    ]
+    lines += [(BODY, 11, 72, 90 + 14 * len(code) + 20, LINE_ONE)]
+    markdown = _markdown([lines])
+    assert '```\nbuild-job:\n  stage: build\n  script:\n    - echo "Hello"\ntest-job:\n```' in markdown
+    assert markdown.index("```") > markdown.index("Paste this") and markdown.rindex("```") < markdown.index(LINE_ONE)
+
+
+def test_a_bordered_table_becomes_a_markdown_table():
+    columns = [72, 250, 340, 540]
+    rows = [("Variable", "Availability", "Description"),
+            ("CI_COMMIT_SHA", "Pre-pipeline", "The commit revision the project is built for."),
+            ("CI_JOB_ID", "Job-only", "The internal ID of the job.")]
+    tops = [100, 120, 140, 160]
+    lines = [(BODY, 11, 72, 60, LINE_ONE)]
+    lines += [(BODY, 9, x + 4, top + 14, cell) for top, row in zip(tops, rows) for x, cell in zip(columns, row)]
+    rules = [(columns[0], top, columns[-1], top) for top in tops]
+    rules += [(x, tops[0], x, tops[-1]) for x in columns]
+    markdown = _markdown([lines], [rules])
+    assert "| Variable | Availability | Description |" in markdown
+    assert "| CI_COMMIT_SHA | Pre-pipeline | The commit revision the project is built for. |" in markdown
+    assert markdown.index(LINE_ONE) < markdown.index("| Variable")
+
+
 def test_keeps_backslashes_as_written():
-    # Crawl4AI's own PDF-to-markdown step decodes escapes, turning \\n into a newline.
-    line = r"script: echo a\\nb, a Windows path C:\\new\\tools, more words to pass the floor"
-    document = convert_pdf(text_pdf([line]), max_pages=10, min_chars=20)
-    assert r"a\nb" in document["text"]
-    assert r"C:\new\tools" in document["text"]
+    line = r"script: echo a\nb, a Windows path C:\new\tools"
+    markdown = _markdown([[(BODY, 11, 72, 60, LINE_ONE), (MONO, MONO_SIZE, 72, 90, line)]])
+    assert line in markdown
+
+
+def test_leaves_out_a_header_and_footer_repeated_on_every_page():
+    pages = [
+        [
+            (BOLD, 9, 72, 30, "GitLab Docs"),
+            (BODY, 11, 72, 144, text),
+            (BODY, 9, 300, 770, f"Page {number}"),
+        ]
+        for number, text in enumerate([LINE_ONE, LINE_TWO, LINE_ONE], start=1)
+    ]
+    markdown = _markdown(pages)
+    assert "GitLab Docs" not in markdown
+    assert "Page" not in markdown
+    assert markdown.count(LINE_ONE) == 2 and LINE_TWO in markdown
+
+
+def test_two_headings_of_one_size_apart_stay_two_headings():
+    markdown = _markdown([[
+        (BODY, 17, 72, 100, "Variables"),
+        (BODY, 17, 72, 150, "Predefined variables"),
+        (BODY, 11, 72, 190, LINE_ONE),
+    ]])
+    lines = markdown.splitlines()
+    assert "# Variables" in lines and "# Predefined variables" in lines
+
+
+def test_a_bold_label_run_into_the_text_is_not_a_heading():
+    markdown = _markdown([[
+        (BODY, 11, 72, 100, LINE_ONE),
+        (BOLD, 11, 72, 114, "Example"),
+        (BODY, 11, 72, 128, LINE_TWO),
+    ]])
+    assert "Example" in markdown.splitlines()
+
+
+def test_body_text_that_looks_like_markdown_is_escaped():
+    markdown = _markdown([[
+        (BODY, 11, 72, 100, LINE_ONE),
+        (BODY, 11, 72, 114, "# Install the runner before the first job"),
+    ]])
+    assert "\\# Install the runner before the first job" in markdown.splitlines()

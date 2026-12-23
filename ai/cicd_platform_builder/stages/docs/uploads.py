@@ -1,7 +1,7 @@
 """Documentation uploaded as a PDF, instead of a URL to crawl.
 
-The PDF is read once, at upload: retrieval reads its text and the journal keeps
-that text as an upload under the docs stage's name. A run carries
+The PDF is read once, at upload: retrieval turns it into markdown and the journal
+keeps that as an upload under the docs stage's name. A run carries
 only the kept file's name (context["document_upload"]), so a draft sent back for
 another try reads the same text again without the PDF being uploaded twice.
 """
@@ -38,7 +38,7 @@ def save_pdf(filename: str, content: bytes) -> dict:
     read. Raises httpx.HTTPStatusError when retrieval refuses the file."""
     document = retrieval_client.convert_pdf(filename, content)
     name = _stored_name(filename)
-    journal_client.save_upload(AGENT, name, document["text"])
+    journal_client.save_upload(AGENT, name, document["markdown"])
     return {
         "document_upload": name,
         "filename": display_name(name),
