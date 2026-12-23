@@ -12,6 +12,10 @@ folder-boundaries section for the `ui-` naming convention.
 
 `DocsStagePanel` (the docs stage's output review) and `DocsStartForm` (its own `FormField.tsx` primitives, internal to this package) — the one thing shown *before* any run exists, since almost every field it collects is the docs stage's own real retrieval input. The one asymmetric remote: every other stage exposes a single panel, this one exposes two.
 
+`DocsStartForm` includes `SchemaPicker.tsx`, the run's platform JSON Schema. Once the platform name is typed, it calls the host's `onFindSchema` prop by itself and picks the best match. Its list offers the other matches or a URL of one's own, and has no entry that turns the check off. When nothing is found there is no list, only a field for a schema's URL, which may stay empty. A URL typed by hand is kept when the platform name changes, and Start waits for a web address (http or https) in it. Generation checks against the chosen schema, or looks one up itself when none was given.
+
+With a schema chosen, the form also asks what the documentation is made of: crawled pages (the default), the schema, or both. A run on the schema alone needs no documentation URL and has no crawl options.
+
 ## Type sharing
 
 This package depends on `orchestrator-types` (`ai/orchestrator-types`) via an ordinary local
@@ -22,7 +26,7 @@ per package — `@module-federation/vite`'s own automatic type-generation plugin
 environment (see `vite.config.ts`'s own `dts: false` comment), and hand-syncing had already caused
 real drift, see `ai/orchestrator-types/README.md`.
 
-Contract used here: `StageId`, `STAGES`, `OrchestratorEvent`, `OrchestratorEventType`, plus `DocsOptions` (also from `orchestrator-types`, the same type `ai/ui-host/src/services/orchestrator.service.ts` imports, no longer a separate hand-synced copy).
+Contract used here: `StageId`, `STAGES`, `OrchestratorEvent`, `OrchestratorEventType`, `SchemaCandidate`, plus `DocsOptions` (also from `orchestrator-types`, the same type `ai/ui-host/src/services/orchestrator.service.ts` imports, no longer a separate hand-synced copy).
 
 ## Design system
 

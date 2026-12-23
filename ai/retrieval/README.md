@@ -220,6 +220,42 @@ pull it in directly and merge it into their own accumulated results, cheaper and
 than re-running a full crawl to reach one page. Returns a page dict shaped identically to one
 entry of `/fetch`'s `pages` array.
 
+### `POST /schemas/find`
+
+```json
+{ "platform_name": "GitLab CI", "documentation_url": "https://docs.gitlab.com/ci/yaml/" }
+```
+
+Looks the platform up in [SchemaStore's catalog](https://www.schemastore.org/api/json/catalog.json)
+and returns `{"candidates": [{name, description, url, source}]}`, best first. `source` is
+`"schemastore"` when SchemaStore hosts the schema and `"external"` when it is hosted anywhere
+else: usually by the platform's own project, sometimes by a third party.
+`schemas.py` does this in two steps:
+
+1. A word match on the entry's name and description keeps a shortlist. Generic words such as
+   "ci" never match on their own. External entries come before SchemaStore's on a tie.
+2. The model picks the pipeline file's schemas from the shortlist, best first, the same way
+   `_llm_rank_links` orders crawl links. Its answer is final: when it picks none, there are no
+   candidates. Only when the model call fails, or its answer has no JSON array, does the whole
+   shortlist come back in word order.
+
+`documentation_url` is optional, any text, and only shown to the model. `502` when the catalog
+cannot be read.
+
+### `POST /schemas/fetch`
+
+```json
+{ "url": "https://gitlab.com/gitlab-org/gitlab-foss/-/raw/master/app/assets/javascripts/editor/schema/ci.json" }
+```
+
+Downloads one JSON Schema and returns `{"url", "content"}`: the file the schema was read from
+(the given URL, or the file its root points to; a redirect does not change it) and the schema as
+compact JSON text. A schema whose root is only a `$ref` to another file
+(CircleCI's is) is followed to that file. Every redirect and every followed URL is resolved once,
+checked as public, and then connected to at that checked address, so a DNS record that changes
+between the check and the connection cannot reach an internal host. `422` with the reason when the URL gives no usable schema: not JSON,
+not an object, too large, unreachable or refused.
+
 `GET /health` returns `{"status": "ok"}`.
 
 ## Configuration
@@ -236,11 +272,12 @@ live in `config.yaml`, to avoid the two drifting apart. None of these are per-re
 parameters: unlike `hint`/`max_depth`/`exclude_urls`, a caller has no principled basis to pick a
 different value per call, they're operational knobs, not retry levers.
 
-The two prompt keys have load-bearing constraints beyond their obvious meaning, noted as
-comments directly above each key in `config.yaml`: `LINK_RANKING_PROMPT`'s instruction to
-respond with only a JSON array is what `_llm_rank_links`'s regex parsing depends on, and
+The prompt keys have load-bearing constraints beyond their obvious meaning, noted as
+comments directly above each key in `config.yaml`: `LINK_RANKING_PROMPT`'s and
+`SCHEMA_RANKING_PROMPT`'s instruction to respond with only a JSON array is what their regex
+parsing depends on, and
 `CLEAN_CONTENT_PROMPT`'s byte-for-byte fidelity requirement is what `_clean_chunk`'s
-length-growth guard depends on. Read those comments before editing either prompt.
+length-growth guard depends on. Read those comments before editing any prompt.
 
 ## Content filtering
 
@@ -378,7 +415,10 @@ and a `HEALTHCHECK`. The image also turns off Crawl4AI's advert for its hosted s
   Docker network, `localhost`, or a cloud metadata endpoint and have it rendered and returned.
   `_validate_fetchable_url()` resolves the hostname and rejects anything private, loopback,
   link-local, reserved, or multicast, called before every fetch in both
-  `_ConfiguredAdaptiveCrawler._crawl_with_preview` and `fetch_single_page`.
+  `_ConfiguredAdaptiveCrawler._crawl_with_preview` and `fetch_single_page`. The browser then
+  resolves the name again itself, so a short-TTL DNS record could still change the answer
+  between the check and the fetch. `/schemas/fetch` takes a URL a person types in the UI, so
+  it does not rely on that check alone: its downloader connects to the address it checked.
 - **Prompt injection via page content.** `clean_page_content` sends full, untrusted,
   attacker-reachable page markdown to an LLM with instructions to return it byte-for-byte
   unchanged except for chrome removal; a page could attempt to smuggle instructions into its

@@ -8,6 +8,7 @@ from clients.journal_testing import folders_in, journal_in_process
 
 # Settings a service takes from its environment, which Docker Compose sets in a container.
 os.environ.setdefault("LOG_LEVEL", "INFO")
+os.environ.setdefault("SCHEMA_CHECK_TIMEOUT_SECONDS", "5")
 # The built Java libraries, where `cd main && ./gradlew installDist` puts them.
 os.environ.setdefault("VALIDATOR_LIB_DIR", str(Path(__file__).resolve().parents[3] / "main" / "build" / "install" / "com.mddoai" / "lib"))
 

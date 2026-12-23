@@ -12,7 +12,10 @@ import tool_calling
 from clients import cicd_platform_builder_client
 
 
-def _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock=None) -> dict:
+def _docs_overrides(
+    hint, exclude_urls, max_pages, max_depth, force_refresh, mock=None, schema_url=None, schema_in_docs=None,
+    crawl=None,
+) -> dict:
     """Assembles cicd_platform_builder's real RerunOverrides/StartRequest
     override shape from individual tool arguments, dropping anything the
     LLM didn't actually supply. Named for docs, whose real /fetch parameters
@@ -26,17 +29,22 @@ def _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, moc
     overrides = {
         "hint": hint, "exclude_urls": exclude_urls, "max_pages": max_pages,
         "max_depth": max_depth, "force_refresh": force_refresh, "mock": mock,
+        "schema_url": schema_url, "schema_in_docs": schema_in_docs, "crawl": crawl,
     }
     return {k: v for k, v in overrides.items() if v is not None}
 
 
 def _rerun_stage_tool(
+    seed_url: str | None = None,
     hint: str | None = None,
     exclude_urls: list[str] | None = None,
     max_pages: int | None = None,
     max_depth: int | None = None,
     force_refresh: bool | None = None,
     mock: bool | None = None,
+    schema_url: str | None = None,
+    schema_in_docs: bool | None = None,
+    crawl: bool | None = None,
 ) -> dict:
     """Tool-call wrapper around cicd_platform_builder_client.rerun_stage():
     reads the current stage fresh via GET /status first (the real POST
@@ -52,13 +60,17 @@ def _rerun_stage_tool(
     ValueError (surfaced here as this call's own error result) - see its
     own _STAGE_OVERRIDE_KEYS for which stage accepts which fields today."""
     current_stage = cicd_platform_builder_client.get_status()["current_stage"]
-    overrides = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock)
+    overrides = _docs_overrides(
+        hint, exclude_urls, max_pages, max_depth, force_refresh, mock, schema_url, schema_in_docs, crawl
+    )
+    if seed_url is not None:
+        overrides["seed_url"] = seed_url
     return cicd_platform_builder_client.rerun_stage(current_stage, overrides)
 
 
 def _start_pipeline_tool(
     platform_description: str,
-    seed_url: str,
+    seed_url: str = "",
     model: str | None = None,
     hint: str | None = None,
     exclude_urls: list[str] | None = None,
@@ -66,6 +78,9 @@ def _start_pipeline_tool(
     max_depth: int | None = None,
     force_refresh: bool | None = None,
     mock: bool | None = None,
+    schema_url: str | None = None,
+    schema_in_docs: bool | None = None,
+    crawl: bool | None = None,
 ) -> dict:
     """Tool-call wrapper around cicd_platform_builder_client.start_pipeline():
     the real POST /start endpoint accepts the docs stage's structured
@@ -75,7 +90,9 @@ def _start_pipeline_tool(
     docs_options dict — this assembles that from whichever of the tool's
     own optional arguments the LLM actually supplied, same pattern
     _rerun_stage_tool already uses."""
-    docs_options = _docs_overrides(hint, exclude_urls, max_pages, max_depth, force_refresh, mock)
+    docs_options = _docs_overrides(
+        hint, exclude_urls, max_pages, max_depth, force_refresh, mock, schema_url, schema_in_docs, crawl
+    )
     return cicd_platform_builder_client.start_pipeline(platform_description, seed_url, model, docs_options)
 
 
@@ -122,13 +139,20 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                 "known-bad pages, a narrower/wider crawl) — this REPLACES the docs stage's "
                 "current output with a fresh crawl, it does not add to what's already there. To "
                 "add one specific known page without redoing the whole crawl, use "
-                "add_page_to_docs instead. Those five parameters only mean anything on the docs "
-                "stage; using them on any other stage is rejected. mock (see below) is different: "
+                "add_page_to_docs instead. Those five parameters, seed_url, the two schema ones and crawl only mean "
+                "anything on the docs stage; using them on any other stage is rejected. mock (see below) is different: "
                 "it also means something on the psm, atl, and acceleo stages."
             ),
             parameters={
                 "type": "object",
                 "properties": {
+                    "seed_url": {
+                        "type": "string",
+                        "description": (
+                            "Docs stage only: a different documentation URL to crawl from. Needed with "
+                            "crawl=true on a run that was started on its schema alone."
+                        ),
+                    },
                     "hint": {
                         "type": "string",
                         "description": "Docs stage only: free text steering a fresh crawl toward something specific.",
@@ -153,6 +177,34 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                             "for a fixed, already-valid placeholder artifact (the real prompt "
                             "config and the real validator-agent check still run). Only set this "
                             "when the human explicitly asks for a mock/test/fake rerun."
+                        ),
+                    },
+                    "schema_url": {
+                        "type": "string",
+                        "description": (
+                            "Docs stage only: the URL of the platform's JSON Schema, usually one find_schema "
+                            "returned. The generation stage checks its output against it (without one, against "
+                            "the best one it finds for the platform), and the docs stage adds it to the "
+                            "documentation only when schema_in_docs is true."
+                        ),
+                    },
+                    "schema_in_docs": {
+                        "type": "boolean",
+                        "description": (
+                            "Docs stage only: whether the docs stage adds the schema at schema_url to the documentation "
+                            "the later stages read. Defaults to false, which keeps the schema for the "
+                            "generation stage's check only. Set it only when the human asks for the schema "
+                            "in the documentation. A schema too long for the documentation loses its largest "
+                            "parts to fit, or is left out if it still does not."
+                        ),
+                    },
+                    "crawl": {
+                        "type": "boolean",
+                        "description": (
+                            "Docs stage only: false skips the crawl and makes the schema at schema_url the "
+                            "whole documentation; true crawls again, which needs a seed_url. Omit it to keep "
+                            "the run's current choice. Set it only when the human asks. A schema too long "
+                            "for the documentation is cut down to fit, and fails the stage if it cannot be."
                         ),
                     },
                 },
@@ -216,7 +268,8 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
             name="start_pipeline",
             description=(
                 "Reset the pipeline and start fresh at the docs stage for a NEW platform "
-                "description and its real documentation URL, discarding all progress, approved "
+                "description and its real documentation URL (or, with crawl=false, its JSON Schema "
+                "alone), discarding all progress, approved "
                 "stages, and recorded constraints from the current run. Use this when the user "
                 "wants to start over or switch to a different platform entirely, e.g. 'let's do "
                 "this for GitLab instead' or 'start over with a new platform', NOT for "
@@ -233,7 +286,10 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                     },
                     "seed_url": {
                         "type": "string",
-                        "description": "The platform's real CI/CD documentation URL, for the docs stage to fetch.",
+                        "description": (
+                            "The platform's real CI/CD documentation URL, for the docs stage to fetch. "
+                            "Required unless crawl is false."
+                        ),
                     },
                     "model": {
                         "type": "string",
@@ -256,8 +312,36 @@ def get_tools(stage_metadata: dict) -> list["tool_calling.Tool"]:
                             "this when the human explicitly asks for a mock/test/fake run."
                         ),
                     },
+                    "schema_url": {
+                        "type": "string",
+                        "description": (
+                            "The URL of the platform's JSON Schema, usually one find_schema returned. The "
+                            "generation stage checks its output against it (without one, against the best one "
+                            "it finds for the platform), and the docs stage adds it to the documentation only "
+                            "when schema_in_docs is true."
+                        ),
+                    },
+                    "schema_in_docs": {
+                        "type": "boolean",
+                        "description": (
+                            "Whether the docs stage adds the schema at schema_url to the documentation "
+                            "the later stages read. Defaults to false, which keeps the schema for the "
+                            "generation stage's check only. Set it only when the human asks for the schema "
+                            "in the documentation. A schema too long for the documentation loses its largest "
+                            "parts to fit, or is left out if it still does not."
+                        ),
+                    },
+                    "crawl": {
+                        "type": "boolean",
+                        "description": (
+                            "False skips the crawl and makes the schema at schema_url the whole documentation; "
+                            "then seed_url is not needed. Defaults to true. Set it only when the human asks "
+                            "for a run on the schema alone. A schema too long for the documentation is cut "
+                            "down to fit, and fails the stage if it cannot be."
+                        ),
+                    },
                 },
-                "required": ["platform_description", "seed_url"],
+                "required": ["platform_description"],
             },
             impl=_start_pipeline_tool,
         ),

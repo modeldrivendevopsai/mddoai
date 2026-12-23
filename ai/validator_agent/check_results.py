@@ -5,6 +5,10 @@ from typing import Literal, TypedDict
 # few are enough to act on, the rest is noise.
 MAX_DETAILS = 10
 
+# A problem can quote much of the file; this keeps one line readable.
+# Engineering guess.
+MAX_DETAIL_CHARS = 300
+
 
 class Check(TypedDict):
     id: str
@@ -16,6 +20,10 @@ class Check(TypedDict):
 class PipelineValidation(TypedDict):
     valid: bool
     checks: list[Check]
+
+
+def shortened(text: str) -> str:
+    return text if len(text) <= MAX_DETAIL_CHARS else f"{text[:MAX_DETAIL_CHARS]}..."
 
 
 def check(check_id: str, title: str, details: list[str]) -> Check:

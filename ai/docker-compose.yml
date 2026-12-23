@@ -85,6 +85,12 @@ services:
       - JOURNAL_URL=http://journal:8120
       - PIM_METAMODEL_PATH=/pim_metamodel.ecore
       - PIM_SAMPLE_INSTANCE_PATH=/pim_sample_instance.pimmm
+      # The longest platform schema, in characters of compact JSON, the docs stage puts in the
+      # documentation, which later stages put in their prompts. A longer one loses its largest
+      # parts to fit, and is still checked against whole. Round number above the common CI schemas
+      # measured on 2026-12-10 (GitHub Workflow about 82,000, GitLab CI about 75,000); Azure
+      # Pipelines' (about 581,000) fits at about 87,000 without its list of built-in tasks.
+      - SCHEMA_IN_DOCS_MAX_CHARS=100000
     volumes:
       # The PIM metamodel, read-only.
       - ../meta_models/com.mddoai.metamodel.pim/model/pimMM.ecore:/pim_metamodel.ecore:ro
@@ -411,6 +417,9 @@ services:
       - VALIDATOR_LIB_DIR=/main-build/install/com.mddoai/lib
       - LOG_LEVEL=INFO
       - ATL_SMOKE_TEST_PIM_INSTANCE_PATH=/pim_sample_instance.pimmm
+      # Seconds the schema check may run before it is stopped (engineering guess: a real
+      # schema check takes well under a second; a hostile pattern never finishes).
+      - SCHEMA_CHECK_TIMEOUT_SECONDS=20
       # Where what a validator compiled is kept, with the attempt it was compiled for.
       - JOURNAL_URL=http://journal:8120
     depends_on:

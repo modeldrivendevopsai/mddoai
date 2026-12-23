@@ -12,3 +12,5 @@ os.environ.setdefault(
     "PIM_SAMPLE_INSTANCE_PATH",
     str(_REPO / "main" / "src" / "test" / "resources" / "testCases" / "execution" / "gitlab" / "input.pimmm"),
 )
+# The longest schema the docs stage adds to the documentation, which Docker Compose sets.
+os.environ.setdefault("SCHEMA_IN_DOCS_MAX_CHARS", "100000")

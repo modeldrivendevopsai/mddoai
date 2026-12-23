@@ -70,9 +70,9 @@ class StageInfo:
 # this dict does, alongside pipeline.STAGES and stage_agents below.
 STAGE_DETAILS: dict[str, StageInfo] = {
     "docs": StageInfo(
-        description="fetches the platform's real documentation (a real call to retrieval).",
-        input="a seed URL for the platform's own documentation",
-        output="the crawled documentation, as raw markdown",
+        description="fetches the platform's real documentation (a real call to retrieval), its JSON Schema, or both, as the run asks.",
+        input="a seed URL for the platform's own documentation, the URL of the platform's JSON Schema, or both",
+        output="the crawled documentation as raw markdown, the platform's JSON Schema, or both",
         real=True,
     ),
     "serialization": StageInfo(
@@ -106,9 +106,9 @@ STAGE_DETAILS: dict[str, StageInfo] = {
         real=True,
     ),
     "generation": StageInfo(
-        description="actually runs this run's own real ATL transformation and Acceleo template to produce the real generated CI/CD configuration.",
+        description="actually runs this run's own real ATL transformation and Acceleo template to produce the real generated CI/CD configuration, then checks it as YAML and against the platform's JSON Schema, the run's own or else the best one found for the platform.",
         input="the atl and acceleo stages' own real, validated (compiled) source, the psm stage's own target platform PSM metamodel, and a real sample PIM model instance",
-        output="the real generated CI/CD configuration file(s) this run's own ATL/Acceleo actually produce when run for real, not a summary of them",
+        output="the real generated CI/CD configuration file(s) this run's own ATL/Acceleo actually produce when run for real, not a summary of them, with each file's check",
         real=True,
     ),
 }
