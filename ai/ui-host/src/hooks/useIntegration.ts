@@ -28,6 +28,16 @@ function messageFor(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback
 }
 
+// A raw pipeline event (PIPELINE_EVENT_TYPES) is the only real signal that a
+// run has actually started. Plain chat events (user_message/message/
+// message_failed/tool_called) can exist with zero real pipeline activity, e.g.
+// the LLM just asking a clarifying question, so events.length alone isn't
+// enough (a false positive here shows the Stepper as "reviewing" and enables
+// Retry for a stage that never ran).
+function hasPipelineActivity(events: OrchestratorEvent[]): boolean {
+  return events.some((e) => PIPELINE_EVENT_TYPES.includes(e.type))
+}
+
 // Real client + polling, no local/simulated state: every action here is a
 // real call to ai/orchestrator, this hook just tracks what GET /events
 // reports back. Polls at a fixed interval while a run is in progress, per
@@ -75,17 +85,19 @@ export function useIntegration(runId?: string) {
   // True while a message is being sent. A poll answered before the server
   // accepted it still says "not replying", so it must not free the input.
   const sendingRef = useRef(false)
+  // True while startBlankRun is working, so a second call is ignored.
+  const startingBlankRunRef = useRef(false)
   // The real accumulated log. GET /events?since_index=N exists specifically
   // "for incremental polling" (see main.py), so each fetch only asks for
   // what's new since this and gets appended, rather than re-fetching and
   // replacing the whole thing every 1.5s tick.
   const allEventsRef = useRef<OrchestratorEvent[]>([])
   // True once nothing can change without a new explicit action from this
-  // hook itself (start/reset, both of which reset this directly): either the
+  // hook itself (start/startBlankRun, both of which reset this directly): either the
   // pipeline finished (current_stage null) or it never started (no events
   // yet). The recurring interval poll skips its fetch entirely while this is
   // true, an idle tab left open otherwise hits the backend forever for
-  // nothing. Action-triggered fetches (approve/retry/send a message/reset)
+  // nothing. Action-triggered fetches (approve/retry/send a message/startBlankRun)
   // never check this, they always fetch, since they just did something
   // that can legitimately change state.
   const doneRef = useRef(false)
@@ -126,13 +138,8 @@ export function useIntegration(runId?: string) {
     setViewedRunId(body.run_id)
     // current_stage defaults to "docs" (index 0) even on a completely fresh,
     // never-started Orchestrator, it's only ever null once the whole
-    // pipeline finishes. A raw pipeline event (PIPELINE_EVENT_TYPES) is the
-    // only real signal that /start has actually been called — plain chat
-    // events (user_message/message/message_failed/tool_called) can exist with zero real
-    // pipeline activity, e.g. the LLM just asking a clarifying question, so
-    // events.length alone isn't enough (a false positive here shows the
-    // Stepper as "reviewing" and enables Retry for a stage that never ran).
-    setStarted(allEventsRef.current.some((e) => PIPELINE_EVENT_TYPES.includes(e.type)))
+    // pipeline finishes, so pipeline events are what say /start was called.
+    setStarted(hasPipelineActivity(allEventsRef.current))
     doneRef.current =
       !body.busy && !replying && (body.current_stage === null || allEventsRef.current.length === 0)
   }, [])
@@ -145,7 +152,7 @@ export function useIntegration(runId?: string) {
     return { body: await getEvents(0, runId), replace: true }
   }, [runId])
 
-  // Used by every action. After start/reset/fork, which empty the
+  // Used by every action. After start/startBlankRun/fork, which empty the
   // accumulated log first, this fetches the whole log.
   const fetchIncremental = useCallback(async () => {
     if (pollingRef.current) {
@@ -312,29 +319,43 @@ export function useIntegration(runId?: string) {
     }
   }, [])
 
-  // Replaces the current run with a fresh, blank one — the manual escape
-  // hatch for "I don't want to wait for/continue this run." The old run
-  // isn't deleted, the backend keeps it in history, it just stops being
-  // the live/interactive one. 409s while a stage is genuinely busy (same
+  // Replaces the live run with a fresh, blank one, for "Add a new platform".
+  // The old run isn't deleted, the backend keeps it in history, it just stops
+  // being the live/interactive one. 409s while a stage is genuinely busy (same
   // guard /start has), surfaced as a real error rather than silently
   // no-op-ing.
-  const reset = useCallback(async () => {
+  //
+  // The backend is asked whether the live run has started, not this hook's own
+  // `started`: opening the screen from another one mounts this hook with
+  // `started` still false until its first fetch lands, however far along the
+  // live run is, and trusting that would leave the old run on screen. A live
+  // run with nothing in it is left as it is, since replacing it would only add
+  // an empty run to the history. Asked again while it is still working, it does
+  // nothing: React's StrictMode runs the screen's effect twice on mount in
+  // development, and both would see the old run and replace it.
+  const startBlankRun = useCallback(async () => {
+    if (startingBlankRunRef.current) return
+    startingBlankRunRef.current = true
     setError(null)
     try {
+      const live = await getEvents(0)
+      if (!hasPipelineActivity(live.events)) return
       await resetPipeline()
       allEventsRef.current = []
       doneRef.current = false
       await fetchIncremental()
     } catch (err) {
-      setError(messageFor(err, "Could not restart, a stage may still be running."))
+      setError(messageFor(err, "Could not start a new platform."))
+    } finally {
+      startingBlankRunRef.current = false
     }
   }, [fetchIncremental])
 
-  // The counterpart to reset: makes this hook's own runId current again
+  // The counterpart to startBlankRun: makes this hook's own runId current again
   // instead of replacing it with a blank one. Only meaningful for a past,
   // non-current run — IntegrationScreen only ever renders the button that
   // calls this once isCurrent is already false. No local event/doneRef
-  // reset needed like reset() does: this runId's events are already
+  // reset needed like startBlankRun() does: this runId's events are already
   // correct as-is, resuming doesn't create a new run, it just flips which
   // one is current, so a plain refetch is enough to pick that up (and,
   // since applyEvents updates isCurrentRef on every fetch, the poll loop
@@ -368,7 +389,7 @@ export function useIntegration(runId?: string) {
   // *this* hook's own fixed runId, landing back on the now-non-current
   // source run instead of the new one - IntegrationScreen.tsx's own
   // onForkFrom is what actually navigates to the new id, this just reports
-  // it. Resets local event tracking exactly like reset() does: the new run
+  // it. Resets local event tracking exactly like startBlankRun() does: the new run
   // has its own separate event history, mixing the old run's accumulated
   // events into it would misattribute them.
   const fork = useCallback(
@@ -421,7 +442,7 @@ export function useIntegration(runId?: string) {
     retry,
     sendMessage,
     changeModel,
-    reset,
+    startBlankRun,
     resume,
     fork,
     loadPublishDefaults,

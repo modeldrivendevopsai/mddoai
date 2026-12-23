@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 import assistant
 import chat_log
@@ -53,7 +53,8 @@ def health():
 
 class StartRequest(BaseModel):
     platform_description: str
-    seed_url: str
+    # Not needed when crawl is false: the documentation is then the schema alone.
+    seed_url: str = ""
     model: str | None = None
     # The name /docs/pdf-uploads returned: the run reads that PDF instead of
     # crawling seed_url.
@@ -69,6 +70,21 @@ class StartRequest(BaseModel):
     # placeholder output instead — for local dev, where a real crawl is
     # slow enough to make iterating on the rest of the pipeline painful.
     mock: bool | None = None
+    # The platform's JSON Schema: generation checks its output against it,
+    # and docs adds it to the documentation only when schema_in_docs is true.
+    # crawl false makes the schema the whole documentation, with no crawl.
+    schema_url: str | None = None
+    schema_in_docs: bool | None = None
+    crawl: bool | None = None
+
+    @model_validator(mode="after")
+    def _needs_something_to_document(self):
+        if not self.seed_url and not self.document_upload and self.crawl is not False and not self.mock:
+            raise ValueError(
+                "seed_url is needed unless document_upload is set (an uploaded PDF), crawl is false "
+                "(a run on the schema alone) or mock is true."
+            )
+        return self
 
 
 class ReviewRequest(BaseModel):
@@ -84,10 +100,18 @@ class RerunOverrides(BaseModel):
     max_depth: int | None = Field(default=None, ge=1)
     force_refresh: bool | None = None
     mock: bool | None = None
+    schema_url: str | None = None
+    schema_in_docs: bool | None = None
+    crawl: bool | None = None
 
 
 class RerunRequest(BaseModel):
     overrides: RerunOverrides | None = None
+
+
+class SchemaFindRequest(BaseModel):
+    platform_name: str
+    documentation_url: str | None = None
 
 
 class MessageRequest(BaseModel):
@@ -119,12 +143,22 @@ def model_endpoint(request: ModelRequest):
 @app.post("/start", status_code=202)
 def start_endpoint(request: StartRequest):
     docs_options = request.model_dump(
-        include={"document_upload", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock"},
+        include={"document_upload", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
         exclude_none=True,
     )
     return cicd_platform_builder_client.start_pipeline(
         request.platform_description, request.seed_url, request.model, docs_options
     )
+
+
+@app.post("/schemas/find")
+def find_schemas_endpoint(request: SchemaFindRequest):
+    """The JSON Schemas SchemaStore's catalog lists for a platform, best first,
+    for the start form to offer. Changes nothing."""
+    try:
+        return cicd_platform_builder_client.find_schemas(request.platform_name, request.documentation_url)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="The schema catalog could not be searched, try again shortly.")
 
 
 @app.post("/reset")

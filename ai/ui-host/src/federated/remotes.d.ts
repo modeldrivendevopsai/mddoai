@@ -48,10 +48,11 @@ declare module "uiRemoteStageDocs/DocsStagePanel" {
 }
 
 declare module "uiRemoteStageDocs/DocsStartForm" {
-  import type { DocsOptions, UploadedDocument } from "orchestrator-types"
+  import type { DocsOptions, SchemaCandidate, UploadedDocument } from "orchestrator-types"
 
   export interface DocsStartFormProps {
     onStart: (platformName: string, documentationUrl: string, docsOptions?: DocsOptions) => void
+    onFindSchema: (platformName: string, documentationUrl?: string) => Promise<SchemaCandidate[]>
     onUploadPdf?: (file: File) => Promise<UploadedDocument>
   }
 

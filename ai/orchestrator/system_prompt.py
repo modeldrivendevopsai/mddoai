@@ -55,7 +55,8 @@ human's message, decide which tool(s) to call, and in what order:
     stage_result(approved=false, correction=...).
   - Starting over or switching to a different platform entirely ("let's do this for
     GitLab instead", "start over with a new platform") -> call start_pipeline with the
-    new platform description and its documentation URL. Do NOT use rerun_stage or
+    new platform description and its documentation URL (or, when the human asks for a run
+    on the platform's schema alone, schema_url with crawl=false). Do NOT use rerun_stage or
     run_stage for this, those act on the current in-progress pipeline, not a fresh one.
   - A request to start a run (mock or real) that doesn't give a platform name and URL,
     but explicitly says to just pick one, use anything, or choose randomly -> invent a

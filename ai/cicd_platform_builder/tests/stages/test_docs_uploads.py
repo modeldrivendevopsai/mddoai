@@ -7,7 +7,8 @@ Tests verify:
   2. Two uploads of the same file get two names, so neither replaces the other.
   3. A file name with folders or unsafe characters cannot reach the journal as is.
   4. docs_stage() with context["document_upload"] returns the kept text and never
-     crawls, even when a seed_url is also there.
+     crawls, even when a seed_url is also there, and adds the platform schema
+     after it when the run asks for the schema in the documentation.
   5. docs_stage() fails with a clear reason when the upload is no longer kept.
   6. Mock names the uploaded file, not an empty URL.
   7. A refusal from retrieval (4xx) propagates, and nothing is kept.
@@ -87,6 +88,21 @@ def test_docs_stage_reads_the_uploaded_pdf_instead_of_crawling():
     mock_httpx.post.assert_not_called()
     assert result.startswith("Read the uploaded PDF gitlab.pdf.")
     assert MARKDOWN in result
+
+
+def test_docs_stage_adds_the_platform_schema_after_the_uploaded_pdf():
+    schema = {"url": "https://schemas.example/ci.json", "content": '{"type":"object"}'}
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.return_value = _retrieval_returns()
+        saved = uploads.save_pdf("gitlab.pdf", b"%PDF-")
+    with patch.object(retrieval_client, "fetch_schema", return_value=schema):
+        result = docs_stage.docs_stage({
+            "seed_url": "", "document_upload": saved["document_upload"],
+            "schema_url": schema["url"], "schema_in_docs": True,
+        })
+
+    assert result.startswith("Read the uploaded PDF gitlab.pdf. Added the platform schema from")
+    assert result.index(MARKDOWN) < result.index('{"type":"object"}')
 
 
 def test_docs_stage_fails_clearly_when_the_upload_is_gone():
