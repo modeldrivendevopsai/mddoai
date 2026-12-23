@@ -8,14 +8,14 @@ input of the docs stage chosen before a run starts, so it touches no run.
 import logging
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from clients import retrieval_client
 from clients.agent_service_errors import AgentServiceError
 from cicd_platform_builder import runs
 from cicd_platform_builder.pipeline import BusyError
-from cicd_platform_builder.stages.docs import actions
+from cicd_platform_builder.stages.docs import actions, uploads
 
 router = APIRouter(prefix="/docs")
 
@@ -60,6 +60,35 @@ def extend_endpoint(request: ExtendRequest):
         raise HTTPException(status_code=400, detail=str(e))
     finally:
         run.release_busy()
+
+
+@router.post("/pdf-uploads")
+def upload_pdf_endpoint(file: UploadFile):
+    """Documentation uploaded as a PDF: reads its text and keeps it, returning the
+    name to start a run with (/start's document_upload). 400 with retrieval's
+    reason when it refuses the file (not a PDF, no text, too large), 504 when
+    reading it takes too long. A plain def, so FastAPI runs it in a worker
+    thread: the calls to retrieval and the journal block, and must not hold up
+    every other request meanwhile."""
+    content = file.file.read()
+    try:
+        return uploads.save_pdf(file.filename or "document.pdf", content)
+    except AgentServiceError as e:
+        # The journal refuses text over its upload limit.
+        if e.status_code != 413:
+            raise
+        raise HTTPException(status_code=400, detail="The PDF holds more text than can be kept. Upload a shorter part of it.")
+    except httpx.TimeoutException:
+        # A long PDF dense with tables can take retrieval longer than the upload waits.
+        raise HTTPException(status_code=504, detail="Reading the PDF took too long. Upload a shorter part of it.")
+    except httpx.HTTPStatusError as e:
+        if not e.response.is_client_error:
+            raise
+        try:
+            detail = e.response.json().get("detail", e.response.text)
+        except ValueError:
+            detail = e.response.text
+        raise HTTPException(status_code=400, detail=detail)
 
 
 class SchemaFindRequest(BaseModel):

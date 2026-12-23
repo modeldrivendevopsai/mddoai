@@ -25,6 +25,7 @@ import type {
   StageId,
   StageMetadataResponse,
   StartedResponse,
+  UploadedDocument,
 } from "orchestrator-types"
 
 // Talks to ai/orchestrator (a separate internal-only service, reached
@@ -77,6 +78,21 @@ export async function startPipeline(
     throw await errorFor("Start", res)
   }
 
+  return res.json()
+}
+
+// Uploads a PDF of the documentation, which the backend reads and keeps:
+// startPipeline then takes the returned document_upload in place of a URL.
+// FormData, so the browser sets the multipart Content-Type and its boundary.
+export async function uploadDocumentationPdf(file: File): Promise<UploadedDocument> {
+  const body = new FormData()
+  body.append("file", file)
+  const res = await fetch("/orchestrator-api/docs/pdf-uploads", { method: "POST", body })
+  if (res.status === 413) {
+    // nginx's own refusal, before the backend: its body is HTML, not {"detail"}.
+    throw Object.assign(new Error(`${file.name} is too large to upload.`), { status: 413 })
+  }
+  if (!res.ok) throw await errorFor("Upload PDF", res)
   return res.json()
 }
 

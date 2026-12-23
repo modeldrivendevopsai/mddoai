@@ -56,6 +56,9 @@ class StartRequest(BaseModel):
     # Not needed when crawl is false: the documentation is then the schema alone.
     seed_url: str = ""
     model: str | None = None
+    # The name /docs/pdf-uploads returned: the run reads that PDF instead of
+    # crawling seed_url.
+    document_upload: str | None = None
     # Same shape as RerunOverrides below — the docs stage's real retrieval
     # parameters, settable at start time too, not just on a retry.
     hint: str | None = None
@@ -76,8 +79,11 @@ class StartRequest(BaseModel):
 
     @model_validator(mode="after")
     def _needs_something_to_document(self):
-        if not self.seed_url and self.crawl is not False and not self.mock:
-            raise ValueError("seed_url is needed unless crawl is false (a run on the schema alone) or mock is true.")
+        if not self.seed_url and not self.document_upload and self.crawl is not False and not self.mock:
+            raise ValueError(
+                "seed_url is needed unless document_upload is set (an uploaded PDF), crawl is false "
+                "(a run on the schema alone) or mock is true."
+            )
         return self
 
 
@@ -137,7 +143,7 @@ def model_endpoint(request: ModelRequest):
 @app.post("/start", status_code=202)
 def start_endpoint(request: StartRequest):
     docs_options = request.model_dump(
-        include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
+        include={"document_upload", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
         exclude_none=True,
     )
     return cicd_platform_builder_client.start_pipeline(
@@ -459,6 +465,14 @@ def psm_available_files_endpoint():
 @app.get("/psm/resolve-mode")
 def psm_resolve_mode_endpoint(platform_description: str):
     return cicd_platform_builder_client.resolve_psm_mode(platform_description)
+
+
+@app.post("/docs/pdf-uploads")
+def docs_upload_pdf_endpoint(file: UploadFile):
+    """Documentation uploaded as a PDF, for a run to start from instead of a URL.
+    A plain def, so the blocking call runs in a worker thread, not the event loop."""
+    content = file.file.read()
+    return cicd_platform_builder_client.upload_docs_pdf(file.filename or "document.pdf", content)
 
 
 @app.post("/psm/attachment-uploads")

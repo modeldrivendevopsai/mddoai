@@ -33,6 +33,9 @@ class StartRequest(BaseModel):
     # Not needed when crawl is false: the documentation is then the schema alone.
     seed_url: str = ""
     model: str | None = None
+    # The name /docs/pdf-uploads returned: the run reads that PDF's text instead of
+    # crawling seed_url, which may then be empty.
+    document_upload: str | None = None
     hint: str | None = None
     exclude_urls: list[str] | None = None
     max_pages: int | None = Field(default=None, ge=1)
@@ -45,8 +48,11 @@ class StartRequest(BaseModel):
 
     @model_validator(mode="after")
     def _needs_something_to_document(self):
-        if not self.seed_url and self.crawl is not False and not self.mock:
-            raise ValueError("seed_url is needed unless crawl is false (a run on the schema alone) or mock is true.")
+        if not self.seed_url and not self.document_upload and self.crawl is not False and not self.mock:
+            raise ValueError(
+                "seed_url is needed unless document_upload is set (an uploaded PDF), crawl is false "
+                "(a run on the schema alone) or mock is true."
+            )
         return self
 
 
@@ -198,7 +204,7 @@ def start_endpoint(request: StartRequest):
     if runs.current().busy:
         raise HTTPException(status_code=409, detail=_BUSY_DETAIL)
     docs_options = request.model_dump(
-        include={"hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
+        include={"document_upload", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
         exclude_none=True,
     )
     try:

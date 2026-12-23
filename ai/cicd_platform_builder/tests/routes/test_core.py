@@ -265,3 +265,10 @@ def test_delete_run_endpoint_says_when_the_journal_is_unreachable():
             delete_run_endpoint("x")
 
     assert raised.value.status_code == 502
+
+
+def test_start_endpoint_passes_the_uploaded_document_into_the_docs_context():
+    runs._default = pipeline.IntegrationRun()
+    with patch.object(runs, "start_pipeline", return_value={"status": "started"}) as start:
+        start_endpoint(StartRequest(platform_description="TeamCity", seed_url="", document_upload="abc-manual.md"))
+    assert start.call_args.args[3] == {"document_upload": "abc-manual.md"}

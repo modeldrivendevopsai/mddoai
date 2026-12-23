@@ -329,7 +329,20 @@ export interface Provider {
 // start time, empty for a run on the schema alone) — ai/orchestrator's
 // docs stage takes these real retrieval parameters at start time too, not
 // only on a retry (see ai/orchestrator's main.py StartRequest).
-export type DocsOptions = Omit<RerunOverrides, "seed_url">
+export type DocsOptions = Omit<RerunOverrides, "seed_url"> & {
+  // The name uploadDocumentationPdf returned: the run reads that PDF's text
+  // instead of crawling a URL. Start-only, not a rerun override.
+  document_upload?: string
+}
+
+// POST /docs/pdf-uploads: a PDF's text, read and kept for a run to start from.
+export interface UploadedDocument {
+  document_upload: string
+  filename: string
+  // Pages read, and pages in the file: fewer were read past the page limit.
+  page_count: number
+  total_pages: number
+}
 
 // --- Modular prompt builder ------------------------------------------------
 // Mirrors the backend's own real prompt-constraints shapes exactly: an

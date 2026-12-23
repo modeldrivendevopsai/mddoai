@@ -14,6 +14,10 @@ RETRIEVAL_URL = required_env("RETRIEVAL_URL")
 # enough that a tighter default just trades a slow-but-real answer for a
 # false failure.
 RETRIEVAL_TIMEOUT = 900.0
+# Reading a PDF is local (no crawl, no LLM call), about 90 ms a page, so 30 s is
+# a wide margin for the 200-page limit. A person waits on it in the UI, whose
+# proxy gives up after about 90 seconds.
+CONVERT_PDF_TIMEOUT = 30.0
 # Margin above a schema lookup's usual worst case: one catalog download and one
 # ranking call at retrieval's own time limits (ai/tests pins the two to agree).
 # A schema download is usually one request. A rare chain of slow redirects and
@@ -55,6 +59,19 @@ def fetch_page(url: str, force_refresh: bool = False) -> dict:
     Returns the raw Page dict."""
     response = httpx.post(
         f"{RETRIEVAL_URL}/fetch/page", json={"url": url, "force_refresh": force_refresh}, timeout=RETRIEVAL_TIMEOUT
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def convert_pdf(filename: str, content: bytes) -> dict:
+    """Calls retrieval's POST /convert/pdf: an uploaded PDF's text as markdown,
+    {"markdown", "page_count"}. A file retrieval refuses (not a PDF, no text, too
+    large) raises httpx.HTTPStatusError with its 4xx status and reason."""
+    response = httpx.post(
+        f"{RETRIEVAL_URL}/convert/pdf",
+        files={"file": (filename, content, "application/pdf")},
+        timeout=CONVERT_PDF_TIMEOUT,
     )
     response.raise_for_status()
     return response.json()

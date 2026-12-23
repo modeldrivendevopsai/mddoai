@@ -1,13 +1,17 @@
 import { useState } from "react"
 import { Button } from "design-system"
 import { CheckboxField, SelectField, TextField, NumberField, TextAreaField } from "./FormField"
+import { PdfDropField } from "./PdfDropField"
 import { SchemaPicker } from "./SchemaPicker"
 import { isWebAddress } from "./webAddress"
-import type { DocsOptions, SchemaCandidate } from "orchestrator-types"
+import type { DocsOptions, SchemaCandidate, UploadedDocument } from "orchestrator-types"
 
 interface DocsStartFormProps {
   onStart: (platformName: string, documentationUrl: string, docsOptions?: DocsOptions) => void
   onFindSchema: (platformName: string, documentationUrl?: string) => Promise<SchemaCandidate[]>
+  // Uploads and reads a PDF of the documentation, the alternative to a URL.
+  // Left out, the form offers the URL only.
+  onUploadPdf?: (file: File) => Promise<UploadedDocument>
 }
 
 function parseExcludeUrls(text: string): string[] {
@@ -49,9 +53,11 @@ const DOCS_SOURCES: { value: DocsSource; label: string }[] = [
 // next to DocsStagePanel.tsx (its output-review counterpart), not merged
 // into it: input-collection and output-review are different enough shapes
 // that one function handling both would be doing two jobs.
-export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
+export function DocsStartForm({ onStart, onFindSchema, onUploadPdf }: DocsStartFormProps) {
   const [platformName, setPlatformName] = useState("")
   const [documentationUrl, setDocumentationUrl] = useState("")
+  // A run reads either a URL or an uploaded PDF: filling one disables the other.
+  const [document, setDocument] = useState<UploadedDocument | null>(null)
   const [maxPages, setMaxPages] = useState("")
   const [maxDepth, setMaxDepth] = useState("")
   const [hint, setHint] = useState("")
@@ -69,7 +75,10 @@ export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
   // waits for no schema lookup: only require the fields when mock is off.
   const canSubmit =
     mock ||
-    (!schemaSearching && schemaUrlOk && platformName.trim() && (crawls ? documentationUrl.trim() : schemaUrl.trim()))
+    (!schemaSearching &&
+      schemaUrlOk &&
+      platformName.trim() &&
+      (crawls ? documentationUrl.trim() || document : schemaUrl.trim()))
   // A cleared schema also clears the choice that needed one, so it does not come
   // back with the next schema.
   const changeSchemaUrl = (url: string) => {
@@ -77,7 +86,7 @@ export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
     if (!url.trim()) setDocsSource("crawl")
   }
 
-  // The crawl's own steering, sent only when the run crawls.
+  // The crawl's own steering, sent only when the run crawls a URL.
   const crawlOptions = (): DocsOptions => {
     const options: DocsOptions = {}
     if (maxPages) options.max_pages = Number(maxPages)
@@ -100,9 +109,12 @@ export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
     // does not wait for the lookup, can start now, and it starts without one.
     const schema = schemaSearching ? "" : schemaUrl.trim()
     const crawlsNow = !schema || crawls
-    const finalDocumentationUrl = crawlsNow ? documentationUrl.trim() || MOCK_DOCUMENTATION_URL : ""
+    // An uploaded PDF goes with an empty URL: the backend reads the PDF instead.
+    const pdf = crawlsNow ? document : null
+    const finalDocumentationUrl = crawlsNow && !pdf ? documentationUrl.trim() || MOCK_DOCUMENTATION_URL : ""
     const docsOptions: DocsOptions = {}
-    if (crawlsNow) Object.assign(docsOptions, crawlOptions())
+    if (pdf) docsOptions.document_upload = pdf.document_upload
+    else if (crawlsNow) Object.assign(docsOptions, crawlOptions())
     if (mock) docsOptions.mock = true
     if (schema) {
       docsOptions.schema_url = schema
@@ -156,7 +168,29 @@ export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
           value={documentationUrl}
           placeholder="https://www.jetbrains.com/help/teamcity/"
           onChange={setDocumentationUrl}
+          disabled={document !== null}
         />
+      )}
+      {crawls && onUploadPdf && (
+        <>
+          <div
+            aria-hidden
+            style={{
+              alignSelf: "center",
+              fontFamily: "var(--font-sans)",
+              fontSize: 13,
+              color: "var(--text-muted)",
+            }}
+          >
+            or
+          </div>
+          <PdfDropField
+            document={document}
+            onUpload={onUploadPdf}
+            onChange={setDocument}
+            disabled={documentationUrl.trim() !== ""}
+          />
+        </>
       )}
 
       <details>
@@ -172,7 +206,7 @@ export function DocsStartForm({ onStart, onFindSchema }: DocsStartFormProps) {
           Advanced
         </summary>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
-          {crawls && (
+          {crawls && !document && (
             <>
               <div style={{ display: "flex", gap: 12 }}>
                 <div style={{ flex: 1 }}>

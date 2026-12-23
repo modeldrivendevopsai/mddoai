@@ -18,6 +18,7 @@ import {
   sendMessage,
   setModel,
   startPipeline,
+  uploadDocumentationPdf,
 } from "./orchestrator.service"
 
 afterEach(() => vi.restoreAllMocks())
@@ -514,5 +515,37 @@ describe("orchestratorService", () => {
     )
 
     await expect(purgePlatform("gitlab")).rejects.toThrow("it came with the stack")
+  })
+
+  it("uploadDocumentationPdf posts the PDF as multipart and returns the kept document", async () => {
+    const kept = { document_upload: "abc-manual.md", filename: "manual.pdf", page_count: 12, total_pages: 12 }
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, json: async () => kept })
+    vi.stubGlobal("fetch", mockFetch)
+    const file = new File(["%PDF-1.4"], "manual.pdf", { type: "application/pdf" })
+
+    const result = await uploadDocumentationPdf(file)
+
+    const [url, init] = mockFetch.mock.calls[0]
+    expect(url).toBe("/orchestrator-api/docs/pdf-uploads")
+    expect(init.method).toBe("POST")
+    expect((init.body as FormData).get("file")).toBe(file)
+    expect(result).toEqual(kept)
+  })
+
+  it("uploadDocumentationPdf surfaces the backend's reason for refusing a PDF", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ detail: "scan.pdf: the PDF has no text to read" }) })
+    )
+    const file = new File(["%PDF-"], "scan.pdf", { type: "application/pdf" })
+
+    await expect(uploadDocumentationPdf(file)).rejects.toThrow("scan.pdf: the PDF has no text to read")
+  })
+
+  it("uploadDocumentationPdf names the file when the proxy refuses it as too large", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 413, json: async () => { throw new Error("html") } }))
+    const file = new File(["%PDF-"], "huge.pdf", { type: "application/pdf" })
+
+    await expect(uploadDocumentationPdf(file)).rejects.toThrow("huge.pdf is too large to upload.")
   })
 })

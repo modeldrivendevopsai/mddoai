@@ -294,6 +294,10 @@ class IntegrationRun:
                 f"it only accepts {sorted(allowed_keys)}."
             )
         context = {**self.last_context, **overrides}
+        # A run started from an uploaded PDF reads the PDF before any URL. A new
+        # seed_url on a rerun is a person switching to a website, so the PDF goes.
+        if overrides.get("seed_url"):
+            context.pop("document_upload", None)
         self.run_stage_async(context)
         return {"status": "started", "stage": self.current_stage}
 

@@ -10,7 +10,7 @@ folder-boundaries section for the `ui-` naming convention.
 
 ## What this exposes
 
-`DocsStagePanel` (the docs stage's output review) and `DocsStartForm` (its own `FormField.tsx` primitives, internal to this package) — the one thing shown *before* any run exists, since almost every field it collects is the docs stage's own real retrieval input. The one asymmetric remote: every other stage exposes a single panel, this one exposes two.
+`DocsStagePanel` (the docs stage's output review) and `DocsStartForm` (its own `FormField.tsx` primitives and `PdfDropField.tsx`, the "drop PDF here, or browse" alternative to a documentation URL, internal to this package) — the one thing shown *before* any run exists, since almost every field it collects is the docs stage's own real retrieval input. The one asymmetric remote: every other stage exposes a single panel, this one exposes two.
 
 `DocsStartForm` includes `SchemaPicker.tsx`, the run's platform JSON Schema. Once the platform name is typed, it calls the host's `onFindSchema` prop by itself and picks the best match. Its list offers the other matches or a URL of one's own, and has no entry that turns the check off. When nothing is found there is no list, only a field for a schema's URL, which may stay empty. A URL typed by hand is kept when the platform name changes, and Start waits for a web address (http or https) in it. Generation checks against the chosen schema, or looks one up itself when none was given.
 

@@ -25,6 +25,7 @@ actions.py's own module docstring for the real reasoning behind that split.
 import os
 
 from clients import retrieval_client
+from cicd_platform_builder.stages.docs import uploads
 from cicd_platform_builder.stages.docs.schema_fit import fit_schema
 
 # Opt-in only (unset by default, so a real `docker compose up` still runs the
@@ -49,7 +50,8 @@ _SCHEMA_IN_DOCS_MAX_CHARS = int(os.environ["SCHEMA_IN_DOCS_MAX_CHARS"])
 
 def docs_stage(context: dict) -> str:
     """The docs stage's normal (non-tool-call) path: crawls the documentation
-    from context["seed_url"] through retrieval, or, with context["crawl"]
+    from context["seed_url"] through retrieval, or reads the PDF uploaded as
+    context["document_upload"] instead, or, with context["crawl"]
     false, uses the platform schema alone. An explicit context["hint"] (from a
     /rerun override) takes priority over the constraints-derived one.
     Short-circuits to canned output, skipping retrieval entirely, when
@@ -61,15 +63,17 @@ def docs_stage(context: dict) -> str:
     instead).
     """
     seed_url = context.get("seed_url") or ""
+    document_upload = context.get("document_upload")
     if _STUB_DOCS or context.get("mock"):
+        source = uploads.display_name(document_upload) if document_upload else seed_url
         return (
-            f"[MOCKED] Skipped the real crawl of {seed_url or 'the documentation'}. "
+            f"[MOCKED] Skipped the real crawl of {source or 'the documentation'}. "
             f"This is placeholder output for testing the pipeline's mechanics, not real documentation."
         )
     schema_url = context.get("schema_url")
     if context.get("crawl") is False:
         return _schema_only(schema_url)
-    if not seed_url:
+    if not seed_url and not document_upload:
         # A real, actionable failure instead of retrieval's own generic 422
         # for an empty/invalid URL: this stage has nothing to crawl without
         # one. Real gap this closes: the run_stage tool can be called with
@@ -82,7 +86,7 @@ def docs_stage(context: dict) -> str:
             "the platform schema alone, or set mock=true to skip the crawl entirely."
         )
     schema = retrieval_client.fetch_schema(schema_url) if schema_url else None
-    summary, content = _crawl(seed_url, context)
+    summary, content = _uploaded_document(document_upload) if document_upload else _crawl(seed_url, context)
     if schema and context.get("schema_in_docs"):
         fitted = fit_schema(schema["content"], _SCHEMA_IN_DOCS_MAX_CHARS)
         if fitted is None:
@@ -116,6 +120,16 @@ def _crawl(seed_url: str, context: dict) -> tuple[str, str]:
         )
     content = "\n\n".join(f"# {p['url']}\n{p['markdown']}" for p in pages)
     return f"Fetched {len(pages)} page(s) from {seed_url}, confidence {confidence:.2f}.", content
+
+
+def _uploaded_document(name: str) -> tuple[str, str]:
+    """A run started from an uploaded PDF instead of a URL: the text read from it
+    at upload, with nothing crawled, and a one-line summary."""
+    markdown = uploads.read_document(name)
+    if markdown is None:
+        raise ValueError(f"The uploaded documentation {name!r} is no longer kept. Upload the PDF again.")
+    filename = uploads.display_name(name)
+    return f"Read the uploaded PDF {filename}.", f"# {filename}\n{markdown}"
 
 
 def _schema_only(schema_url: str | None) -> str:

@@ -220,6 +220,18 @@ pull it in directly and merge it into their own accumulated results, cheaper and
 than re-running a full crawl to reach one page. Returns a page dict shaped identically to one
 entry of `/fetch`'s `pages` array.
 
+### `POST /convert/pdf`
+
+A multipart upload with one field, `file`: documentation that is a PDF rather than a website.
+Returns `{"markdown": "...", "page_count": 10, "total_pages": 10}`. No crawl and no LLM call.
+`pdf_reader.py` reads each character's font, size and position with pdfplumber and rebuilds what
+the later stages need: lines set larger than the body text (or short bold lines) become markdown
+headings, so serialization can cut the text into sections; runs of monospace lines become fenced
+code blocks, indented by where each line starts, so YAML keeps its structure; bordered tables
+become markdown tables. Refuses with 413 a file over `MAX_PDF_BYTES`, and with 422 a file that is
+not a PDF or has no text to read (a scanned PDF). Only the first `MAX_PDF_PAGES` pages are read;
+`page_count` below `total_pages` says the rest was left out. Both limits are in `config.yaml`.
+
 ### `POST /schemas/find`
 
 ```json
@@ -506,8 +518,11 @@ the real service against real platform documentation sites with real content-qua
 
 ## Known limitations
 
-- **Web pages only, not PDF documents.** Some platforms publish their configuration reference
-  as a PDF rather than a web page; this module fetches and cleans HTML/JS-rendered pages only.
+- **PDF structure is inferred from fonts.** `/convert/pdf` finds headings by size or bold,
+  code by a monospace font and tables by their borders. A PDF that sets code in a
+  proportional font, or draws a table without borders, gets plain lines there. A scanned PDF
+  cannot be read (no OCR).
+  A PDF linked from a website is not followed by `/fetch`; it has to be uploaded.
 - **No cross-page output normalization.** Each page's markdown is fetched and cleaned
   independently; there's no pass that normalizes structure or format across the pages in one
   response.
