@@ -42,6 +42,23 @@ vi.mock("design-system", () => ({
   StatusPill: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   CodeBlock: ({ code, title }: { code: string; title?: string }) => <pre aria-label={title}>{code}</pre>,
   Icon: () => null,
+  PipelineChecks: ({ checks }: { checks: { id: string; title: string; status: string; details: string[] }[] }) => (
+    <ul>
+      {checks.map((check) => (
+        <li key={check.id}>
+          <span>{{ pass: "Passed", fail: "Failed", skipped: "Skipped" }[check.status]}</span>
+          <span>{check.title}</span>
+          {check.details.length > 0 && (
+            <ul>
+              {check.details.map((detail, index) => (
+                <li key={index}>{detail}</li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  ),
 }))
 
 vi.mock("@/services/generator.service", async (importOriginal) => {

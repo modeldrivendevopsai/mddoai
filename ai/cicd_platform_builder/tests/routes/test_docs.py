@@ -13,12 +13,15 @@ Tests verify:
 """
 from unittest.mock import patch
 
+import httpx
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from clients import retrieval_client
-from cicd_platform_builder import pipeline, runs
-from cicd_platform_builder.routes.docs import ExtendRequest, extend_endpoint
+from clients.agent_service_errors import AgentServiceError
+from cicd_platform_builder import main, pipeline, runs
+from cicd_platform_builder.routes.docs import ExtendRequest, SchemaFindRequest, extend_endpoint, find_schemas_endpoint
 from helpers import _fake_page_response, _fast_forward_to_generation
 
 
@@ -82,3 +85,31 @@ def test_extend_endpoint_maps_wrong_stage_to_400():
 
     assert exc_info.value.status_code == 400
     assert "docs" in exc_info.value.detail
+
+
+# --- POST /docs/schemas/find ----------------------------------------------------
+
+def test_find_schemas_endpoint_returns_retrievals_candidates():
+    found = [{"name": "gitlab-ci", "description": "", "url": "https://gitlab.com/ci.json", "source": "external"}]
+    with patch.object(retrieval_client, "find_schemas", return_value=found) as find:
+        response = find_schemas_endpoint(SchemaFindRequest(platform_name="GitLab CI", documentation_url="https://docs.gitlab.com/ci/yaml/"))
+
+    assert response == {"candidates": found}
+    find.assert_called_once_with("GitLab CI", "https://docs.gitlab.com/ci/yaml/")
+
+
+def test_find_schemas_endpoint_reports_an_unsearchable_catalog_as_502():
+    with patch.object(retrieval_client, "find_schemas", side_effect=httpx.ConnectError("down")):
+        with pytest.raises(HTTPException) as exc_info:
+            find_schemas_endpoint(SchemaFindRequest(platform_name="GitLab CI"))
+
+    assert exc_info.value.status_code == 502
+
+
+def test_find_schemas_endpoint_passes_on_retrievals_refusal_as_400():
+    refused = AgentServiceError(422, "documentation_url: Input should be a valid URL")
+    with patch.object(retrieval_client, "find_schemas", side_effect=refused):
+        response = TestClient(main.app).post("/docs/schemas/find", json={"platform_name": "GitLab", "documentation_url": "docs"})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "documentation_url: Input should be a valid URL"}

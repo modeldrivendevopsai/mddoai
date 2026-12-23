@@ -309,3 +309,33 @@ def test_get_publish_defaults_hits_the_real_endpoint():
         assert cicd_platform_builder_client.get_publish_defaults() == {"name": "X", "output_filename": "x.yml"}
 
     mock_request.assert_called_once_with("GET", f"{cicd_platform_builder_client.CICD_PLATFORM_BUILDER_URL}/publish", timeout=10.0)
+
+
+def test_find_schemas_posts_the_name_and_documentation_url():
+    found = {"candidates": [{"name": "gitlab-ci", "description": "", "url": "https://gitlab.com/ci.json", "source": "external"}]}
+    with patch("cicd_platform_builder_client.httpx.request", return_value=_fake_httpx_response_raw(found)) as mock_request:
+        result = cicd_platform_builder_client.find_schemas("GitLab CI", "https://docs.gitlab.com/ci/yaml/")
+
+    mock_request.assert_called_once_with(
+        "POST", f"{cicd_platform_builder_client.CICD_PLATFORM_BUILDER_URL}/docs/schemas/find",
+        timeout=cicd_platform_builder_client.SCHEMA_FIND_TIMEOUT,
+        json={"platform_name": "GitLab CI", "documentation_url": "https://docs.gitlab.com/ci/yaml/"},
+    )
+    assert result == found
+
+
+def test_find_schemas_leaves_out_a_missing_documentation_url():
+    with patch("cicd_platform_builder_client.httpx.request", return_value=_fake_httpx_response_raw({"candidates": []})) as mock_request:
+        cicd_platform_builder_client.find_schemas("TeamCity")
+
+    assert mock_request.call_args.kwargs["json"] == {"platform_name": "TeamCity"}
+
+
+def test_start_pipeline_without_a_seed_url_sends_an_empty_one():
+    with patch("cicd_platform_builder_client.httpx.request", return_value=_fake_httpx_response_raw({"status": "started"})) as mock_request:
+        cicd_platform_builder_client.start_pipeline("GitLab CI", docs_options={"schema_url": "https://gitlab.com/schema.json", "crawl": False})
+
+    assert mock_request.call_args.kwargs["json"] == {
+        "platform_description": "GitLab CI", "seed_url": "", "model": None,
+        "schema_url": "https://gitlab.com/schema.json", "crawl": False,
+    }

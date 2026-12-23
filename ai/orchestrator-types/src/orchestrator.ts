@@ -276,6 +276,41 @@ export interface RerunOverrides {
   // instead — for local dev, so a run doesn't have to wait on a real crawl
   // every time.
   mock?: boolean
+  // The platform's JSON Schema. Generation checks every file against it, and
+  // the docs stage adds it to the documentation only when schema_in_docs is true.
+  // crawl false skips the crawl: the schema alone is then the documentation.
+  schema_url?: string
+  schema_in_docs?: boolean
+  crawl?: boolean
+}
+
+// The generation stage's check of the files it generated: "validation" in its
+// call_completed data. Each file's checks are validator-agent's checklist.
+export interface GenerationValidation {
+  valid: boolean
+  // The schema checked against: the run's own, or the one found for its platform.
+  schema_url: string | null
+  schema_sha256: string | null
+  // Why no schema could be used, when one could not be fetched or looked up.
+  schema_problem: string | null
+  files: Record<string, { valid: boolean; checks: PipelineCheck[] }>
+}
+
+export interface PipelineCheck {
+  id: string
+  title: string
+  status: "pass" | "fail" | "skipped"
+  details: string[]
+}
+
+// One schema POST /schemas/find offers, best first. "schemastore" means
+// SchemaStore.org hosts it, "external" means it is hosted anywhere else,
+// usually by the platform itself.
+export interface SchemaCandidate {
+  name: string
+  description: string
+  url: string
+  source: "external" | "schemastore"
 }
 
 // POST /message only accepts the message; the answer arrives through
@@ -290,8 +325,8 @@ export interface Provider {
   available: boolean
 }
 
-// Same shape as rerunStage's overrides, minus seed_url (that's a required,
-// separate param at start time, not an optional override) — ai/orchestrator's
+// Same shape as rerunStage's overrides, minus seed_url (a separate param at
+// start time, empty for a run on the schema alone) — ai/orchestrator's
 // docs stage takes these real retrieval parameters at start time too, not
 // only on a retry (see ai/orchestrator's main.py StartRequest).
 export type DocsOptions = Omit<RerunOverrides, "seed_url">

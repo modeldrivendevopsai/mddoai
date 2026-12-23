@@ -21,6 +21,7 @@ import type {
   ReviewResponse,
   RunEvolution,
   RunSummary,
+  SchemaCandidate,
   StageId,
   StageMetadataResponse,
   StartedResponse,
@@ -77,6 +78,20 @@ export async function startPipeline(
   }
 
   return res.json()
+}
+
+// The JSON Schemas known for a platform, best first: platform-hosted ones
+// before SchemaStore's. Changes nothing.
+export async function findSchemas(platformName: string, documentationUrl?: string): Promise<SchemaCandidate[]> {
+  const res = await fetch("/orchestrator-api/schemas/find", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ platform_name: platformName, documentation_url: documentationUrl }),
+  })
+  if (!res.ok) {
+    throw await errorFor("Schema search", res)
+  }
+  return (await res.json()).candidates
 }
 
 // Replaces the current run with a fresh, blank one (no stage started yet) —

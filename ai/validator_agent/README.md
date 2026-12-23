@@ -94,20 +94,34 @@ The content is untrusted, so it is parsed with DOCTYPE declarations rejected out
 
 ```json
 // request
-{"content": "stages: [build\n...", "filename": ".gitlab-ci.yml"}
+{"content": "stages: [build\n...", "filename": ".gitlab-ci.yml", "platform_schema": "{\"type\":\"object\",...}"}
 
 // response (200)
-{"valid": false, "checks": [{"id": "yaml", "title": "The file is valid YAML", "status": "fail", "details": ["while parsing a flow sequence, expected ',' or ']', but got '<document end>' (line 2)"]}]}
+{"valid": false, "checks": [
+  {"id": "yaml", "title": "The file is valid YAML", "status": "fail", "details": ["while parsing a flow sequence, expected ',' or ']', but got '<document end>' (line 2)"]},
+  {"id": "schema", "title": "The file follows the platform's schema", "status": "skipped", "details": ["The file is not valid YAML."]}
+]}
 ```
 
-Checks a generated pipeline file. It is plain Python, with no JVM, and it knows no platform. The
-check is that the file parses as YAML. Only `.yml` and `.yaml` files can be checked: any other file
-gets one skipped check. A check that cannot be made is `skipped`, never `pass`.
+Checks a generated pipeline file. It is plain Python, with no JVM. The file is read once, as
+YAML 1.2, and both checks work on that reading. The checks, in order:
+
+1. `yaml`: the file is valid YAML. The reader follows the YAML specification, so a key written
+   twice at the same level fails. So does a file that refers to itself through an anchor, or whose
+   anchors and merge keys expand to too many values.
+2. `schema` (`schema_check.py`): the file follows `platform_schema`, the platform's JSON Schema
+   as JSON text. Each detail is one error, as `<JSON path>: <message>`. The schema's `$ref`s are
+   resolved inside the schema only, never fetched. The check runs in a separate process that is stopped after `SCHEMA_CHECK_TIMEOUT_SECONDS`, because a schema comes from outside and a pattern in it can take the regex engine practically forever. A check that is stopped, or a schema with a pattern Python's regex cannot read, is `skipped` with the reason, never `fail`. Without `platform_schema` there is no schema
+   check. When the YAML check failed, it is skipped.
+
+Only `.yml` and `.yaml` files can be checked: any other file gets one skipped check. A check that
+cannot be made is `skipped`, never `pass`, and its detail says why.
 
 A pipeline that fails its check is still a `200` with `valid: false`. The pipeline is untrusted, so
 content the YAML reader cannot handle (a number too long to read, a list as a setting name, nesting
 too deep) is a failed check, not an error. Content over `MAX_PIPELINE_BYTES` (512 KiB by default,
-because parsing YAML costs seconds per megabyte) is a `413`.
+because parsing YAML costs seconds per megabyte) is a `413`, and so is a `platform_schema` over
+`MAX_CONTENT_BYTES`.
 
 ### `GET /health`
 
@@ -122,7 +136,7 @@ This service never bundles a Gradle/JDK toolchain in its own image. `ai/docker-c
 ```
 ```
 
-`LOG_LEVEL`, `VALIDATOR_LIB_DIR` and `JOURNAL_URL` are required, with no default: the service
+`LOG_LEVEL`, `VALIDATOR_LIB_DIR`, `JOURNAL_URL` and `SCHEMA_CHECK_TIMEOUT_SECONDS` are required, with no default: the service
 stops at start if one is unset or empty. Docker Compose sets them. Outside Docker, export them (names in
 `.env.example`). The limits this service holds itself to, such as the largest request body and the largest
 pipeline, are named constants in `main.py`.
@@ -170,7 +184,7 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Window
 pytest
 ```
 
-The fast suite (`test_main.py`, `test_validator_runner.py`) mocks the subprocess boundary and needs no JDK. `test_pipeline_checks.py` and `test_pipeline_route.py` run plain Python and mock nothing. `test_integration_real_jvm.py` spawns a real `java` process against real fixtures. It auto-skips unless a JDK is on `PATH` and `VALIDATOR_LIB_DIR` (or its default, `../../main/build/install/com.mddoai/lib`) actually exists, so plain `pytest` always runs standalone. To exercise the real path:
+The fast suite (`test_main.py`, `test_validator_runner.py`) mocks the subprocess boundary and needs no JDK. `test_yaml_reader.py`, `test_pipeline_checks.py`, `test_schema_check.py` and `test_pipeline_route.py` run plain Python on real YAML. `test_integration_real_jvm.py` spawns a real `java` process against real fixtures. It auto-skips unless a JDK is on `PATH` and `VALIDATOR_LIB_DIR` (or its default, `../../main/build/install/com.mddoai/lib`) actually exists, so plain `pytest` always runs standalone. To exercise the real path:
 ```
 cd main && ./gradlew installDist
 cd ai/validator_agent && VALIDATOR_LIB_DIR=../../main/build/install/com.mddoai/lib pytest

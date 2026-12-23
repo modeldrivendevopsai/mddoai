@@ -4,6 +4,7 @@ import "design-system/integration.css"
 import type { OrchestratorEvent, StagePanelProps } from "orchestrator-types"
 import { STAGES } from "orchestrator-types"
 import type { StageId } from "orchestrator-types"
+import { GenerationChecks } from "./GenerationChecks"
 
 // Every real stage before generation itself - the real, legitimate set of
 // places a generation failure can actually trace back to, since generation
@@ -184,6 +185,7 @@ export function GenerationStagePanel({
         </div>
         <StageInfoNote detail={stageDetail} />
         <GenerationInputs events={events} />
+        <GenerationChecks latestResult={latestResult} />
         <CodeBlock code={output} title="generation output (read-only)" lang="generation" />
         <GenerationOutputs latestResult={latestResult} />
       </Panel>
@@ -198,12 +200,10 @@ export function GenerationStagePanel({
       <StageInfoNote detail={stageDetail} />
       <GenerationInputs events={events} />
 
-      {/* The one positive "it worked" signal this stage has - it has no
-          validation result of its own to show a pass/fail pill for (see
-          the "No correction field here" comment below: no LLM call, no
-          retry loop), but a real run that reached here without failing
-          really did just produce real, deployable CI/CD config. */}
+      {/* Execution finished: the files exist. Whether they pass the
+          checks is GenerationChecks' pills, a separate fact. */}
       {!busy && hasResult && !failed && <StatusPill variant="success">Generated successfully</StatusPill>}
+      {!busy && <GenerationChecks latestResult={latestResult} />}
 
       {/* Matches Callout.jsx's real "danger" tone exactly: bg danger-100,
           border --danger-border (not the fully-saturated danger-500),
@@ -221,11 +221,9 @@ export function GenerationStagePanel({
             fontFamily: "var(--font-sans)",
           }}
         >
-          {/* Not "Automated check: FAILED" (Atl/Acceleo's own wording, matching
-              StagePanel.tsx there) - this stage has no check of its own to
-              fail (see the "No correction field here" comment below). What
-              actually happened is a real runtime crash of ATL/Acceleo code
-              that already passed its own checks at their own stages. */}
+          {/* Not "Automated check: FAILED": no files exist to check. What
+              happened is a runtime crash of ATL/Acceleo code that already
+              passed its own checks at their own stages. */}
           <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-strong)" }}>Execution failed</div>
         </div>
       )}

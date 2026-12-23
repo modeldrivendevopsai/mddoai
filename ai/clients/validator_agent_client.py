@@ -159,13 +159,18 @@ def validate_swarch(content: str, filename: str) -> dict:
     return response.json()
 
 
-def validate_pipeline(content: str, filename: str) -> dict:
+def validate_pipeline(content: str, filename: str, platform_schema: str | None = None) -> dict:
     """POSTs to validator-agent's /validate/pipeline, returns its parsed JSON
     response directly: {"valid": bool, "checks": [...]}. A pipeline that fails
-    its checks is still an HTTP 200 with valid=false."""
+    its checks is still an HTTP 200 with valid=false. `platform_schema` is the
+    platform's JSON Schema as JSON text; without one there is no schema
+    check."""
+    payload = {"content": content, "filename": filename}
+    if platform_schema is not None:
+        payload["platform_schema"] = platform_schema
     response = httpx.post(
         f"{VALIDATOR_AGENT_URL}/validate/pipeline",
-        json={"content": content, "filename": filename},
+        json=payload,
         timeout=VALIDATE_TIMEOUT,
     )
     response.raise_for_status()

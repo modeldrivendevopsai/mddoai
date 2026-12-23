@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { Button, Icon, StatusPill } from 'design-system';
+import { Button, Icon, PipelineChecks, StatusPill } from 'design-system';
 import type { PipelineValidation } from '@/services/generator.service';
 import { GENERATE_COPY } from '../../config/generate.config';
-import { PipelineChecks } from './PipelineChecks';
 import type { StepError } from './stepError';
 
 interface ValidationStatusProps {
@@ -43,7 +42,7 @@ function summarize({ validation, validating, error, onRetry }: ValidationStatusP
   const total = validation.checks.length;
   const failed = validation.checks.filter((check) => check.status === 'fail').length;
   const skipped = validation.checks.filter((check) => check.status === 'skipped').length;
-  const details = <PipelineChecks validation={validation} />;
+  const details = <PipelineChecks checks={validation.checks} />;
   if (!validation.valid) return { variant: 'danger', label: copy.failed(failed, total), details };
   // Only a pipeline every check was made on is a pass; skipped checks say so.
   if (skipped === total) return { variant: 'info', label: copy.notChecked, details };

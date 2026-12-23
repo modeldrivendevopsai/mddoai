@@ -425,6 +425,110 @@ def test_start_endpoint_returns_409_while_busy():
     assert ir_runs.current().current_stage == "docs"
 
 
+def _fake_retrieval_post(url, **kwargs):
+    """retrieval's /fetch and /schemas/fetch, answered by URL."""
+    if url.endswith("/schemas/fetch"):
+        resp = MagicMock()
+        resp.json.return_value = {"url": kwargs["json"]["url"], "content": '{"type":"object"}'}
+        return resp
+    return _fake_fetch_response()
+
+
+def _start_with_schema(**options):
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.side_effect = _fake_retrieval_post
+        client.post("/start", json={
+            "platform_description": "A GitLab CI platform", "seed_url": "https://example.com/docs",
+            "schema_url": "https://example.com/schema.json", **options,
+        })
+        ir_runs.wait_for_idle()
+    completed = [e for e in ir_runs.current().events if e["type"] == "call_completed"]
+    return completed[-1]["data"]["output"], [c.args[0] for c in mock_httpx.post.call_args_list]
+
+
+def test_start_endpoint_adds_the_chosen_schema_to_the_documentation_when_asked():
+    output, _ = _start_with_schema(schema_in_docs=True)
+
+    assert ir_runs.current().last_context["schema_url"] == "https://example.com/schema.json"
+    assert '{"type":"object"}' in output
+
+
+def test_start_endpoint_keeps_the_schema_out_of_the_documentation_by_default():
+    output, called = _start_with_schema()
+
+    # Fetched all the same, so a schema that cannot be used fails before the crawl.
+    assert any(url.endswith("/schemas/fetch") for url in called)
+    assert '{"type":"object"}' not in output
+
+
+def test_start_endpoint_runs_on_the_schema_alone_without_a_documentation_url():
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.side_effect = _fake_retrieval_post
+        response = client.post("/start", json={
+            "platform_description": "A GitLab CI platform", "schema_url": "https://example.com/schema.json", "crawl": False,
+        })
+        ir_runs.wait_for_idle()
+    called = [c.args[0] for c in mock_httpx.post.call_args_list]
+    completed = [e for e in ir_runs.current().events if e["type"] == "call_completed"]
+
+    assert response.status_code == 202
+    assert called and all(url.endswith("/schemas/fetch") for url in called)
+    assert completed[-1]["data"]["output"].startswith("Used only the platform schema from https://example.com/schema.json")
+
+
+def test_start_endpoint_refuses_a_run_with_nothing_to_document():
+    response = client.post("/start", json={"platform_description": "A GitLab CI platform"})
+
+    assert response.status_code == 422
+    assert "seed_url is needed" in response.text
+
+
+def test_rerun_endpoint_turns_the_crawl_off_for_the_docs_stage():
+    start_pipeline(seed_url="https://example.com/docs")
+
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.side_effect = _fake_retrieval_post
+        response = client.post("/rerun/docs", json={"overrides": {"crawl": False, "schema_url": "https://example.com/schema.json"}})
+        ir_runs.wait_for_idle()
+    called = [c.args[0] for c in mock_httpx.post.call_args_list]
+
+    assert response.status_code == 202
+    assert called and all(url.endswith("/schemas/fetch") for url in called)
+
+
+# --- POST /schemas/find ---------------------------------------------------------------
+
+
+def test_schemas_find_endpoint_returns_retrievals_candidates():
+    candidates = [{"name": "gitlab-ci", "description": "", "url": "https://gitlab.com/schema.json", "source": "external"}]
+    resp = MagicMock()
+    resp.json.return_value = {"candidates": candidates}
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.return_value = resp
+        response = client.post("/schemas/find", json={"platform_name": "GitLab CI"})
+
+    assert response.status_code == 200
+    assert response.json() == {"candidates": candidates}
+    assert mock_httpx.post.call_args.kwargs["json"] == {"platform_name": "GitLab CI"}
+
+
+def test_schemas_find_endpoint_passes_on_a_refusal_with_its_reason():
+    refused = httpx.Response(422, json={"detail": "Not a URL."}, request=httpx.Request("POST", "http://r"))
+    with patch.object(retrieval_client.httpx, "post", return_value=refused):
+        response = client.post("/schemas/find", json={"platform_name": "GitLab CI", "documentation_url": "x"})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Not a URL."}
+
+
+def test_schemas_find_endpoint_answers_502_when_the_catalog_cannot_be_searched():
+    unread = httpx.Response(502, json={"detail": "catalog down"}, request=httpx.Request("POST", "http://r"))
+    with patch.object(retrieval_client.httpx, "post", return_value=unread):
+        response = client.post("/schemas/find", json={"platform_name": "GitLab CI"})
+
+    assert response.status_code == 502
+
+
 # --- POST /reset -------------------------------------------------------------------
 
 
@@ -746,10 +850,12 @@ def test_review_endpoint_returns_complete_status_on_last_stage_approval():
     # own real, auto-started generation run complete successfully.
     _advance_to_acceleo(atl_artifact="create OUT : GitLabMM from IN : PIM;")
 
-    with patch.object(execution_agent_client, "execute_atl_from_pim", return_value="<gitlabMM:Pipeline/>"):
-        with patch.object(execution_agent_client, "execute_acceleo", return_value={".gitlab-ci.yml": "stages: []\n"}):
-            response = client.post("/review/acceleo", json={"approved": True})
-            ir_runs.wait_for_idle()
+    passing = {"valid": True, "checks": [{"id": "yaml", "title": "", "status": "pass", "details": []}]}
+    with patch.object(execution_agent_client, "execute_atl_from_pim", return_value="<gitlabMM:Pipeline/>"), \
+            patch.object(execution_agent_client, "execute_acceleo", return_value={".gitlab-ci.yml": "stages: []\n"}), \
+            patch.object(validator_agent_client, "validate_pipeline", return_value=passing):
+        response = client.post("/review/acceleo", json={"approved": True})
+        ir_runs.wait_for_idle()
 
     assert response.status_code == 202
     assert ir_runs.current().current_stage == "generation"
