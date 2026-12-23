@@ -60,6 +60,7 @@ set_if_empty MDDOAI_ATTACHMENTS_DIR "$DATA_DIR/attachments"
 set_if_empty MDDOAI_RUNS_DIR "$DATA_DIR/runs"
 set_if_empty MDDOAI_CHATS_DIR "$DATA_DIR/chats"
 set_if_empty MDDOAI_PIPELINES_DIR "$DATA_DIR/pipelines"
+set_if_empty MDDOAI_AI_LAYER_DATA_DIR "$DATA_DIR/ai-layer"
 set_if_empty MDDOAI_LLM_KEYS_FILE "$LLM_KEYS"
 # Made here, because Docker would create it, usually owned by root.
 install -d -o "$DEV_USER" -g "$DEV_USER" "$WORKSPACE_DIR"
@@ -68,6 +69,19 @@ keys_file="$(sed -n 's/^MDDOAI_LLM_KEYS_FILE=//p' "$CONFIG" | tail -1 | tr -d "\
 if [[ ! -f "$keys_file" ]]; then
   install -D -m 0600 -o "$DEV_USER" -g "$DEV_USER" "$TEST_DIR/ai/ai-layer/.env.example" "$keys_file"
   log "Created $keys_file. Fill in the LLM API keys."
+fi
+# ai-layer won't start without the key its stored LLM keys are encrypted with.
+# Made once and never replaced: a new one would make every stored key unreadable.
+if ! grep -Eq "^MDDOAI_KEYS_ENCRYPTION_KEY=[[:space:]\"']*[^[:space:]\"']" "$keys_file"; then
+  # A Fernet key: 32 random bytes, URL-safe base64.
+  encryption_key="$(openssl rand -base64 32 | tr -- '+/' '-_')"
+  if grep -q "^MDDOAI_KEYS_ENCRYPTION_KEY=" "$keys_file"; then
+    sed -i "s|^MDDOAI_KEYS_ENCRYPTION_KEY=.*|MDDOAI_KEYS_ENCRYPTION_KEY=$encryption_key|" "$keys_file"
+  else
+    [[ -z "$(tail -c1 "$keys_file")" ]] || echo >>"$keys_file"
+    echo "MDDOAI_KEYS_ENCRYPTION_KEY=$encryption_key" >>"$keys_file"
+  fi
+  log "Set MDDOAI_KEYS_ENCRYPTION_KEY in $keys_file"
 fi
 
 # Outside the clone, which every update replaces.

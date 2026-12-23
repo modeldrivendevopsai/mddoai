@@ -75,3 +75,41 @@
   flex-direction: column;
   min-height: 0;
 }
+
+/* Settings, at the bottom left: rarely used, so out of the way. margin-top
+   keeps it at the bottom when the panel is collapsed and the list is gone. */
+.mdd-sidebar__settings {
+  margin-top: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--neutral-600);
+  text-decoration: none;
+  border-top: var(--border-hairline) solid var(--border-subtle);
+  white-space: nowrap;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.mdd-sidebar__settings:hover,
+.mdd-sidebar__settings.is-active {
+  color: var(--brand-strong);
+}
+.mdd-sidebar__settings:hover {
+  background: rgba(104, 74, 235, 0.08);
+}
+.mdd-sidebar__settings.is-active {
+  font-weight: var(--weight-semibold);
+}
+.mdd-sidebar__settings:focus-visible {
+  outline: var(--border-thick) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--border-thick));
+}
+.mdd-sidebar.is-collapsed .mdd-sidebar__settings {
+  justify-content: center;
+  padding: var(--space-3) 0;
+}

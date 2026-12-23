@@ -34,16 +34,16 @@ def _get_oauth_token():
     return None
 
 
-# Models are tried in priority order. Any provider with a missing API key is skipped.
+# The chain the store starts with. Read only once, on the first start, when the
+# store is empty: each entry whose key is set becomes a stored key and a chain
+# entry, in this order, and one with no key is skipped. After that the store is
+# the only source, and the keys and the chain are changed on the Settings
+# screen, with no restart; editing this list or the env vars below changes
+# nothing in a store that has been filled.
 #
-# Each "model" value has a hardcoded default but can be overridden by an env var
-# (see .env.example). Free-tier providers regularly retire/rename specific model
-# IDs on their own schedule (e.g. Groq decommissioned llama-3.3-70b-versatile in
-# August 2026, Mistral retires dated snapshots like mistral-small-2506 a few
-# months after release) — when that happens, router.py's own fallback chain
-# already keeps requests working by dropping to the next provider, but fixing
-# the broken entry itself should be a one-line env var + restart, not a code
-# change, rebuild, and hunt through every test file that names it.
+# Each "model" value has a default that an env var can override (see
+# .env.example), for a model ID a provider has retired (Groq decommissioned
+# llama-3.3-70b-versatile in August 2026) before that first start.
 MODELS = [
     {"name": "gemini-flash",       "model": os.getenv("GEMINI_FLASH_MODEL", "gemini/gemini-3.5-flash-lite"), "key": os.getenv("GOOGLE_API_KEY"),    "tier": "free"},
     # Same key, a second Gemini model: each model has its own per-minute request budget, so
@@ -53,8 +53,27 @@ MODELS = [
     {"name": "groq-oss-120b",      "model": os.getenv("GROQ_MODEL", "groq/openai/gpt-oss-120b"),             "key": os.getenv("GROQ_API_KEY"),      "tier": "free"},
     {"name": "mistral-small",      "model": os.getenv("MISTRAL_SMALL_MODEL", "mistral/mistral-small-latest"), "key": os.getenv("MISTRAL_API_KEY"),   "tier": "free"},
     # Claude Pro/Max subscription — token from env or ~/.claude/.credentials.json
-    {"name": "claude-subscription","model": os.getenv("CLAUDE_SUBSCRIPTION_MODEL", "anthropic/claude-haiku-4-5"), "key": _get_oauth_token(),        "tier": "subscription"},
+    # from_login_file: the token came from ~/.claude/.credentials.json, not the env var,
+    # so the store keeps a pointer to that file rather than a copy that goes stale hourly.
+    {"name": "claude-subscription","model": os.getenv("CLAUDE_SUBSCRIPTION_MODEL", "anthropic/claude-haiku-4-5"), "key": _get_oauth_token(),        "tier": "subscription",
+     "from_login_file": not os.getenv("CLAUDE_CODE_OAUTH_TOKEN")},
     {"name": "claude",             "model": os.getenv("CLAUDE_MODEL", "anthropic/claude-sonnet-4-6"),        "key": os.getenv("ANTHROPIC_API_KEY"), "tier": "commercial"},
 ]
 
 AVAILABLE = [m for m in MODELS if m["key"]]
+
+
+# Where the key and chain store lives, and the key its secrets are encrypted
+# with. Both required: the provider keys live in the store, not in .env.
+# Make an encryption key with:
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Losing it means re-entering every key.
+def _required(name: str) -> str:
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"{name} is not set. See .env.example.")
+    return value
+
+
+KEYS_DB_PATH = Path(_required("AI_LAYER_DATA_DIR")) / "keys.db"
+KEYS_ENCRYPTION_KEY = _required("MDDOAI_KEYS_ENCRYPTION_KEY")
