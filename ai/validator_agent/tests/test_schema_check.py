@@ -96,3 +96,22 @@ def test_a_long_message_is_shortened():
     detail = _check("a: [" + ", ".join(["x" * 50] * 20) + "]\n", schema)["details"][0]
 
     assert detail.endswith("...") and len(detail) < 400
+
+
+def test_a_javascript_only_pattern_skips_the_check():
+    schema = json.dumps({"type": "object", "properties": {"name": {"type": "string", "pattern": "(?<word>a)"}}})
+
+    result = _check("name: abc\n", schema)
+
+    assert result["status"] == "skipped"
+    assert "regex" in result["details"][0]
+
+
+def test_a_check_that_never_finishes_is_stopped_and_skipped():
+    schema = json.dumps({"type": "object", "properties": {"name": {"type": "string", "pattern": "^(a+)+$"}}})
+
+    with patch("schema_check._TIMEOUT_SECONDS", 1.0):
+        result = _check("name: " + "a" * 40 + "!\n", schema)
+
+    assert result["status"] == "skipped"
+    assert "stopped" in result["details"][0]

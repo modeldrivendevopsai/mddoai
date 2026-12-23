@@ -111,7 +111,7 @@ YAML 1.2, and both checks work on that reading. The checks, in order:
    anchors and merge keys expand to too many values.
 2. `schema` (`schema_check.py`): the file follows `platform_schema`, the platform's JSON Schema
    as JSON text. Each detail is one error, as `<JSON path>: <message>`. The schema's `$ref`s are
-   resolved inside the schema only, never fetched. Without `platform_schema` there is no schema
+   resolved inside the schema only, never fetched. The check runs in a separate process that is stopped after `SCHEMA_CHECK_TIMEOUT_SECONDS`, because a schema comes from outside and a pattern in it can take the regex engine practically forever. A check that is stopped, or a schema with a pattern Python's regex cannot read, is `skipped` with the reason, never `fail`. Without `platform_schema` there is no schema
    check. When the YAML check failed, it is skipped.
 
 Only `.yml` and `.yaml` files can be checked: any other file gets one skipped check. A check that
@@ -136,7 +136,7 @@ This service never bundles a Gradle/JDK toolchain in its own image. `ai/docker-c
 ```
 ```
 
-`LOG_LEVEL`, `VALIDATOR_LIB_DIR` and `JOURNAL_URL` are required, with no default: the service
+`LOG_LEVEL`, `VALIDATOR_LIB_DIR`, `JOURNAL_URL` and `SCHEMA_CHECK_TIMEOUT_SECONDS` are required, with no default: the service
 stops at start if one is unset or empty. Docker Compose sets them. Outside Docker, export them (names in
 `.env.example`). The limits this service holds itself to, such as the largest request body and the largest
 pipeline, are named constants in `main.py`.

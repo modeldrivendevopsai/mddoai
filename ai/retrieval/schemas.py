@@ -9,8 +9,8 @@ shortlist, free, and a model picks the pipeline file's schemas from it,
 preferring the platform's own. The model's answer is final, so it can find none.
 Only when the model call fails does the word order stand.
 
-Every download is checked like a page fetch: a public http(s) address only, on
-every redirect too. It stops at a size limit.
+Every download goes through the safe downloader: a public http(s) address only,
+connected to as checked, on every redirect too, up to a size limit.
 """
 import json
 import logging
@@ -22,6 +22,7 @@ import httpx
 
 import retrieval
 from clients import ai_layer_client
+from safe_download import SchemaDownloadError, download
 
 logger = logging.getLogger(__name__)
 
@@ -57,11 +58,6 @@ class PlatformSchema(TypedDict):
     url: str
     # The schema as compact JSON text.
     content: str
-
-
-class SchemaDownloadError(Exception):
-    """A download did not succeed: the host answered with an error, or could not
-    be reached. The message names the address and what happened."""
 
 
 def _words(text: str) -> set[str]:
@@ -172,35 +168,12 @@ def _root_reference(schema: dict, base_url: str) -> str | None:
     return target.split("#", 1)[0]
 
 
+async def _download(url: str) -> bytes:
+    return await download(url, max_bytes=_MAX_BYTES, timeout=_TIMEOUT, max_redirects=_MAX_REDIRECTS)
+
+
 def _parse_json(data: bytes, url: str):
     try:
         return json.loads(data.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError, RecursionError):
         raise ValueError(f"{url} is not JSON.") from None
-
-
-async def _download(url: str) -> bytes:
-    """The body of `url`, following redirects, each address checked first."""
-    async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False) as client:
-        for _ in range(_MAX_REDIRECTS + 1):
-            retrieval._validate_fetchable_url(url)
-            try:
-                async with client.stream("GET", url) as response:
-                    if response.is_redirect:
-                        url = urljoin(url, response.headers["location"])
-                        continue
-                    if not response.is_success:
-                        raise SchemaDownloadError(f"{url} answered {response.status_code}.")
-                    return await _read_limited(response, url)
-            except httpx.HTTPError as e:
-                raise SchemaDownloadError(f"{url} could not be read ({type(e).__name__}).") from e
-    raise SchemaDownloadError(f"{url} redirected more than {_MAX_REDIRECTS} times.")
-
-
-async def _read_limited(response: httpx.Response, url: str) -> bytes:
-    body = bytearray()
-    async for chunk in response.aiter_bytes():
-        body += chunk
-        if len(body) > _MAX_BYTES:
-            raise ValueError(f"{url} is larger than {_MAX_BYTES} bytes.")
-    return bytes(body)

@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 import retrieval
+import safe_download
 import schemas
 
 _CATALOG = {
@@ -40,7 +41,7 @@ def _serve(routes: dict):
     seen = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        url = str(request.url)
+        url = f"{request.url.scheme}://{request.headers['host']}{request.url.raw_path.decode()}"
         seen.append(url)
         answer = routes.get(url)
         if answer is None:
@@ -52,7 +53,7 @@ def _serve(routes: dict):
     def client(**kwargs):
         return real_client(transport=httpx.MockTransport(handler), **kwargs)
 
-    return patch.object(schemas.httpx, "AsyncClient", client), seen
+    return patch.object(safe_download.httpx, "AsyncClient", client), seen
 
 
 def _names(candidates):
@@ -240,3 +241,26 @@ async def test_fetch_schema_reports_a_host_that_cannot_be_reached():
     served, _ = _serve({"https://schemas.example/down.json": fail})
     with served, pytest.raises(schemas.SchemaDownloadError, match="could not be read"):
         await schemas.fetch_schema("https://schemas.example/down.json")
+
+
+async def test_fetch_schema_connects_to_the_address_it_checked():
+    """The request goes to the checked IP, with the host name kept for the server
+    and for TLS, so a DNS record that changes afterward is never asked again."""
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"type": "object"})
+
+    real_client = httpx.AsyncClient
+    with patch.object(safe_download.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)):
+        await schemas.fetch_schema("https://schemas.example/s.json")
+    assert requests[0].url.host == "93.184.216.34"
+    assert requests[0].headers["host"] == "schemas.example"
+    assert requests[0].extensions["sni_hostname"] == "schemas.example"
+
+
+async def test_fetch_schema_refuses_an_ipv4_address_inside_an_ipv6_one():
+    with patch.object(retrieval.socket, "getaddrinfo", return_value=[(10, 1, 6, "", ("::ffff:127.0.0.1", 0, 0, 0))]):
+        with pytest.raises(ValueError, match="non-public"):
+            await schemas.fetch_schema("https://rebinding.example/s.json")

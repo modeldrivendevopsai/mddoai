@@ -411,6 +411,9 @@ services:
       - VALIDATOR_LIB_DIR=/main-build/install/com.mddoai/lib
       - LOG_LEVEL=INFO
       - ATL_SMOKE_TEST_PIM_INSTANCE_PATH=/pim_sample_instance.pimmm
+      # Seconds the schema check may run before it is stopped (engineering guess: a real
+      # schema check takes well under a second; a hostile pattern never finishes).
+      - SCHEMA_CHECK_TIMEOUT_SECONDS=20
       # Where what a validator compiled is kept, with the attempt it was compiled for.
       - JOURNAL_URL=http://journal:8120
     depends_on:

@@ -251,8 +251,9 @@ cannot be read.
 Downloads one JSON Schema and returns `{"url", "content"}`: the file the schema was read from
 (the given URL, or the file its root points to; a redirect does not change it) and the schema as
 compact JSON text. A schema whose root is only a `$ref` to another file
-(CircleCI's is) is followed to that file. Every redirect and every followed URL passes the same
-SSRF check as `/fetch`. `422` with the reason when the URL gives no usable schema: not JSON,
+(CircleCI's is) is followed to that file. Every redirect and every followed URL is resolved once,
+checked as public, and then connected to at that checked address, so a DNS record that changes
+between the check and the connection cannot reach an internal host. `422` with the reason when the URL gives no usable schema: not JSON,
 not an object, too large, unreachable or refused.
 
 `GET /health` returns `{"status": "ok"}`.
@@ -414,7 +415,10 @@ and a `HEALTHCHECK`. The image also turns off Crawl4AI's advert for its hosted s
   Docker network, `localhost`, or a cloud metadata endpoint and have it rendered and returned.
   `_validate_fetchable_url()` resolves the hostname and rejects anything private, loopback,
   link-local, reserved, or multicast, called before every fetch in both
-  `_ConfiguredAdaptiveCrawler._crawl_with_preview` and `fetch_single_page`.
+  `_ConfiguredAdaptiveCrawler._crawl_with_preview` and `fetch_single_page`. The browser then
+  resolves the name again itself, so a short-TTL DNS record could still change the answer
+  between the check and the fetch. `/schemas/fetch` takes a URL a person types in the UI, so
+  it does not rely on that check alone: its downloader connects to the address it checked.
 - **Prompt injection via page content.** `clean_page_content` sends full, untrusted,
   attacker-reachable page markdown to an LLM with instructions to return it byte-for-byte
   unchanged except for chrome removal; a page could attempt to smuggle instructions into its

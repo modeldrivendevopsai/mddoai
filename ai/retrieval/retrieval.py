@@ -196,13 +196,19 @@ def _validate_fetchable_url(url: str) -> None:
     """Raises ValueError unless url is a public http(s) address, blocking SSRF
     against internal services, localhost, and cloud metadata endpoints.
 
-    This resolves the hostname once, here, and the actual fetch happens
-    separately afterward via a real browser with no pinning to the IP checked
-    here, so a short-TTL DNS record (rebinding) or an HTTP redirect on the
-    fetch itself could still reach a target this check would have rejected.
-    Not exploitable today: nothing forwards caller-controlled URLs into this
-    service from outside its own docker-compose network. Worth closing before
-    that changes (e.g. an orchestrator forwarding a user-supplied URL)."""
+    This only checks. A page fetch resolves the hostname again afterward via a
+    real browser, so a short-TTL DNS record (rebinding) or a redirect could
+    still reach a target this check would have rejected. A caller that takes a
+    URL from a person and downloads it itself must connect to the address
+    resolve_public_address returns instead, so what it checked is what it
+    reaches."""
+    resolve_public_address(url)
+
+
+def resolve_public_address(url: str) -> str:
+    """The IP address to connect to for `url`. Raises ValueError unless `url` is
+    http(s) and every address its host resolves to is public. Blocking: an async
+    caller runs it in a thread."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise ValueError(f"refusing to fetch non-http(s) URL: {url!r}")
@@ -213,10 +219,20 @@ def _validate_fetchable_url(url: str) -> None:
         addrinfo = socket.getaddrinfo(hostname, None)
     except socket.gaierror as e:
         raise ValueError(f"could not resolve hostname {hostname!r}: {e}") from e
-    for _, _, _, _, sockaddr in addrinfo:
-        ip = ipaddress.ip_address(sockaddr[0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+    addresses = [_unwrapped(ipaddress.ip_address(sockaddr[0])) for _, _, _, _, sockaddr in addrinfo]
+    for ip in addresses:
+        if not ip.is_global or ip.is_multicast:
             raise ValueError(f"refusing to fetch {url!r}: {hostname} resolves to non-public address {ip}")
+    if not addresses:
+        raise ValueError(f"could not resolve hostname {hostname!r}")
+    # IPv4 first: a container network often has no route for IPv6.
+    return str(next((ip for ip in addresses if ip.version == 4), addresses[0]))
+
+
+def _unwrapped(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """The IPv4 address inside an IPv4-mapped IPv6 one (::ffff:127.0.0.1), so it
+    is judged as the IPv4 address it reaches."""
+    return ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped else ip
 
 
 _SCOPE_PREFIX_MAX_SEGMENTS = 3
