@@ -10,6 +10,7 @@ workspace/             the models you pick from
 runs/                  every platform integration run
 chats/                 the chat of each run
 pipelines/             the pipelines generated so far, kept by the journal
+ai-layer/              ai-layer's LLM keys (encrypted), model chain and usage, in keys.db
 ```
 
-Git tracks the platform files and the starting prompt constraints, as `.gitignore` here says. Everything else here is git-ignored.
+Git tracks the platform files and the starting prompt constraints, as `.gitignore` here says. Everything else here is git-ignored. `ai-layer/` holds secrets, even if encrypted: keep it out of git and readable by you only.

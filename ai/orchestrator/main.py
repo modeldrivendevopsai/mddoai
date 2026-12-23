@@ -252,7 +252,7 @@ def providers_endpoint():
 # paths pass through, and no "." or ".." segment, which httpx would resolve
 # (keys/../chat is /chat), so this can't become a way to reach ai-layer's /chat.
 _SETTINGS_PATHS = {"keys", "chain", "provider-types", "usage"}
-_AI_LAYER_UNAVAILABLE = "The LLM settings cannot be reached right now, try again shortly."
+_AI_LAYER_UNAVAILABLE = "The settings cannot be reached right now, try again shortly."
 
 
 @app.api_route("/settings/{path:path}", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])

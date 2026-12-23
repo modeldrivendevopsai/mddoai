@@ -9,6 +9,7 @@ from router.entry_check import try_entry
 from router.key_store import NotFound, SecretUnreadable
 from router.providers import known_providers, suggested_models
 from router.router import reload_chain, store, usage
+from router.usage import KEEP_DAYS
 
 router = APIRouter()
 
@@ -158,19 +159,16 @@ def test_chain_entry(entry_id: str):
     return try_entry(secret, entry["model"])
 
 
-# The ranges the Settings screen offers: a day, a week, the 30 days kept.
-_MAX_USAGE_HOURS = 30 * 24
-
-
 @router.get("/usage")
-def usage_summary(hours: int = Query(default=24, ge=1, le=_MAX_USAGE_HOURS)):
-    """Per chain entry over the last `hours`: calls, failures by type (rate
-    limit, auth, other), tokens, average latency and the latest error. Each
+def usage_summary(hours: int | None = Query(default=None, ge=1, le=KEEP_DAYS * 24)):
+    """Per chain entry over the last `hours`, or all that is kept (KEEP_DAYS)
+    when none is given: calls, failures by type (rate limit, auth, other),
+    tokens, average latency and the latest error. Each
     row carries the entry's current label and model; an entry deleted since
     still shows, with its id only."""
     labels = {e["id"]: e for e in store.list_chain()}
     rows = []
-    for row in usage.summary(hours):
+    for row in usage.summary(hours or KEEP_DAYS * 24):
         entry = labels.get(row["entry_id"])
         rows.append({**row, "key_label": entry["key_label"] if entry else None, "in_chain": entry is not None})
     return rows

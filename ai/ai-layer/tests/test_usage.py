@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import litellm
 from litellm import Router
 
-from router.usage import AUTH, OTHER, RATE_LIMIT, UsageLog, error_type_of
+from router.usage import AUTH, KEEP_DAYS, OTHER, RATE_LIMIT, UsageLog, error_type_of
 
 
 def _log(tmp_path):
@@ -46,6 +46,15 @@ def test_prune_drops_rows_older_than_kept(tmp_path):
 
     assert log.prune(keep_days=30) == 1
     assert log.summary(hours=24 * 60)[0]["calls"] == 1
+
+
+def test_by_default_prune_keeps_keep_days_and_summary_covers_them(tmp_path):
+    log = _log(tmp_path)
+    log.record("c_a", "groq/a", ok=True, at=datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS + 1))
+    log.record("c_a", "groq/a", ok=True, at=datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS - 1))
+
+    assert log.prune() == 1
+    assert log.summary()[0]["calls"] == 1
 
 
 def test_long_errors_are_cut(tmp_path):
@@ -116,15 +125,6 @@ def test_a_real_fallback_records_the_failed_and_the_answering_entry():
         time.sleep(0.1)
     assert rows["c_fb_down"]["succeeded"] == 0 and rows["c_fb_down"]["other_failed"] == 1
     assert rows["c_fb_up"]["succeeded"] == 1
-
-
-def test_summary_counts_zero_not_null_when_nothing_failed(tmp_path):
-    log = _log(tmp_path)
-    log.record("c_a", "groq/a", ok=True, input_tokens=3, output_tokens=4, latency_ms=50)
-
-    row = log.summary(hours=24)[0]
-
-    assert (row["rate_limited"], row["auth_failed"], row["other_failed"]) == (0, 0, 0)
 
 
 def test_summary_counts_zero_not_null_when_nothing_failed(tmp_path):

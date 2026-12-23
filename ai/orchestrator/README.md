@@ -363,6 +363,16 @@ options.
 
 Changes the model for the rest of the run, not just what `/start` chose.
 
+### `/settings/...`
+
+The UI's Settings screen: the LLM keys, the model chain and its usage, all kept by `ai-layer`.
+Every method under `/settings/keys`, `/settings/chain`, `/settings/provider-types` and
+`/settings/usage` is passed on to the same path on `ai-layer`, with its query string and body (see
+the table in [`ai-layer`'s README](../ai-layer/README.md#api)). Any other first segment, or a `.` or
+`..` segment, is a `404`, so this can't reach `ai-layer`'s `/chat`. `ai-layer`'s own answer is
+returned as it is, errors included (`404` for an unknown id, `422` for a failed check), and `502`
+means `ai-layer` could not be reached.
+
 ### `GET /publish` and `POST /publish`
 
 `POST /publish` publishes the completed run's platform, so the pipeline generator can generate for

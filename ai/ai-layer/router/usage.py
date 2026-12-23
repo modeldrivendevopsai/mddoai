@@ -7,8 +7,10 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-# The largest range the Settings screen shows is 30 days. Engineering guess at
-# what is worth keeping; older rows are pruned on startup.
+# How long the usage is kept: the one place this is set. Older rows are pruned
+# on startup, GET /usage takes at most this many days, and asked with no range
+# it covers all of them (the Settings screen's "Everything kept"). Engineering
+# guess at what is worth keeping.
 KEEP_DAYS = 30
 # Provider error texts can run to pages; the screen shows one line of it.
 MAX_ERROR_LENGTH = 300
@@ -63,9 +65,10 @@ class UsageLog:
         with self._lock, closing(sqlite3.connect(self._db_path)) as db, db:
             db.execute("INSERT INTO usage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)
 
-    def summary(self, hours: int) -> list[dict]:
-        """Per chain entry over the last `hours`: calls, successes, failures by
-        type, tokens, and the latest error. Entries with no calls are left out."""
+    def summary(self, hours: int = KEEP_DAYS * 24) -> list[dict]:
+        """Per chain entry over the last `hours` (by default all that is
+        kept): calls, successes, failures by type, tokens, and the latest
+        error. Entries with no calls are left out."""
         since = _iso(datetime.now(timezone.utc) - timedelta(hours=hours))
         with closing(sqlite3.connect(self._db_path)) as db:
             db.row_factory = sqlite3.Row

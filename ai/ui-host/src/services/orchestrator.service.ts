@@ -616,8 +616,9 @@ export async function getProviderModels(provider: string): Promise<string[]> {
   return settingsCall("Models", `provider-types/${encodeURIComponent(provider)}/models`)
 }
 
-// Per chain entry over the last `hours` (1 to 720): calls, failures by type,
-// tokens, latency and the latest error. Entries with no calls are left out.
-export async function getUsage(hours: number): Promise<UsageRow[]> {
-  return settingsCall("Usage", `usage?${new URLSearchParams({ hours: String(hours) })}`)
+// Per chain entry over the last `hours`, or all that ai-layer keeps when null:
+// calls, failures by type, tokens, latency and the latest error. Entries with
+// no calls are left out.
+export async function getUsage(hours: number | null): Promise<UsageRow[]> {
+  return settingsCall("Usage", hours === null ? "usage" : `usage?${new URLSearchParams({ hours: String(hours) })}`)
 }

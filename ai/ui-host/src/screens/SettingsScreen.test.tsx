@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The LLM settings screen: the chain ai-layer tries from top to bottom, and the
+// The Settings screen: the chain ai-layer tries from top to bottom, and the
 // keys it uses. Only the data boundary and the visual primitives are mocked: the
 // primitives have their own tests inside design-system, and its own copy of
 // react (a symlinked file: dependency) would load a second React instance under Vitest.
@@ -261,7 +261,7 @@ describe("SettingsScreen", () => {
   })
 
   it("says why the settings could not load, and loads them again on Try again", async () => {
-    vi.mocked(orchestrator.listKeys).mockRejectedValueOnce(new Error("The LLM settings cannot be reached right now"))
+    vi.mocked(orchestrator.listKeys).mockRejectedValueOnce(new Error("The settings cannot be reached right now"))
     renderScreen()
 
     expect((await screen.findByRole("alert")).textContent).toMatch(/cannot be reached/)
@@ -273,7 +273,7 @@ describe("SettingsScreen", () => {
     const onBack = vi.fn()
     renderScreen(onBack)
 
-    fireEvent.click(screen.getByRole("button", { name: /LLM settings/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Settings/ }))
     expect(onBack).toHaveBeenCalled()
     await screen.findByText("gemini/gemini-3.1-flash-lite")
   })
@@ -318,6 +318,10 @@ describe("SettingsScreen", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
       await waitFor(() => expect(orchestrator.getUsage).toHaveBeenCalledTimes(3))
+
+      // How long ai-layer keeps the usage is set there only: this range asks for all of it.
+      fireEvent.click(screen.getByRole("button", { name: "Everything kept" }))
+      await waitFor(() => expect(orchestrator.getUsage).toHaveBeenLastCalledWith(null))
     })
 
     it("marks an entry removed from the chain since", async () => {
@@ -330,7 +334,7 @@ describe("SettingsScreen", () => {
     })
 
     it("says why the usage could not load without hiding the rest of the page", async () => {
-      vi.mocked(orchestrator.getUsage).mockRejectedValue(new Error("The LLM settings cannot be reached right now"))
+      vi.mocked(orchestrator.getUsage).mockRejectedValue(new Error("The settings cannot be reached right now"))
       renderScreen()
 
       expect(await screen.findByText(/cannot be reached/)).toBeTruthy()

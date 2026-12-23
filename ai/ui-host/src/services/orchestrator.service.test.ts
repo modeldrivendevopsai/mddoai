@@ -554,4 +554,13 @@ describe("LLM settings calls", () => {
 
     expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/usage?hours=168", { method: "GET" })
   })
+
+  it("getUsage with no range asks for all that ai-layer keeps", async () => {
+    const mockFetch = answer(200, [])
+    vi.stubGlobal("fetch", mockFetch)
+
+    await getUsage(null)
+
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/usage", { method: "GET" })
+  })
 })

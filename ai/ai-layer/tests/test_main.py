@@ -3,8 +3,8 @@ FastAPI endpoint tests. No real API calls — router.chat is mocked.
 
 Tests verify:
   1. /health reports ok.
-  2. /providers lists every configured model (MODELS), not just the currently-usable ones
-     (AVAILABLE), each with an available flag reflecting whether it has a real key.
+  2. /providers lists every chain entry top to bottom, switched-off ones too, each with
+     an available flag; on the first start the chain is imported from the env keys.
   3. /chat returns content+model on success.
   4. /chat passes an unrecognized model on; chat() runs the whole chain for it.
   5. /chat accepts "auto" and passes it straight through.

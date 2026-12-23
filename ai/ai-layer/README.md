@@ -1,6 +1,6 @@
 # ai-layer
 
-LLM router for MDDOAI. Exposes a FastAPI service that agents (including the standalone `orchestrator` service — see `../orchestrator/README.md`) and `ui-host` call over HTTP. Free providers are tried first in priority order; commercial Claude is the last resort.
+LLM router for MDDOAI. Exposes a FastAPI service that agents (including the standalone `orchestrator` service — see `../orchestrator/README.md`) and `ui-host` call over HTTP. Each call goes through the model chain, which is set on the UI's Settings screen (at the bottom of the sidebar).
 
 ## The chain
 
@@ -17,17 +17,20 @@ Secrets are encrypted with `MDDOAI_KEYS_ENCRYPTION_KEY`. A key saved under a dif
 ```bash
 pip install -r requirements.txt
 cp .env.example .env
-# Fill in at minimum ANTHROPIC_API_KEY, plus any free-tier keys you have
+# Set MDDOAI_KEYS_ENCRYPTION_KEY (.env.example shows how to make one).
+# Any provider keys you fill in are imported on the first start only.
 ```
 
 In Docker Compose this file is the one `MDDOAI_LLM_KEYS_FILE` names in the environment's `config.env`.
-It must already exist.
+It must already exist. The store's folder is `MDDOAI_AI_LAYER_DATA_DIR` in the same `config.env`; compose mounts it as `AI_LAYER_DATA_DIR`.
 
 ## Run
 
 ```bash
-uvicorn main:app --reload
+AI_LAYER_DATA_DIR=./data uvicorn main:app --reload
 ```
+
+ai-layer won't start without `AI_LAYER_DATA_DIR` and `MDDOAI_KEYS_ENCRYPTION_KEY`. With an empty chain it starts, and `POST /chat` answers 503 until a key and a model are added.
 
 The service starts at [http://localhost:8000](http://localhost:8000).
 
@@ -44,7 +47,7 @@ curl http://localhost:8000/health
 
 ```bash
 curl http://localhost:8000/providers
-# [{"name": "gemini-flash", "tier": "free", "available": false}, {"name": "claude-subscription", "tier": "subscription", "available": true}, ...]
+# [{"name": "c_6f8ec4ee", "label": "Gemini free tier · gemini/gemini-3.5-flash-lite", "tier": "gemini", "available": true}, ...]
 ```
 
 **Keys and the chain** — what the Settings screen calls, through the orchestrator's `/settings/...`. Every change rebuilds the router at once; no response ever carries a secret, only a `hint` of its last 4 characters.
@@ -59,7 +62,7 @@ curl http://localhost:8000/providers
 | `PATCH /chain/{id}`, `DELETE /chain/{id}` | switch on or off (`enabled`), change `model`; remove |
 | `PUT /chain/order` | the whole new order, `{"entry_ids": [...]}`, every entry exactly once |
 | `POST /chain/{id}/test` | one-token check through that entry alone: `{"ok": true}` or `{"ok": false, "error": "..."}` |
-| `GET /usage?hours=24` | per chain entry over the last `hours` (1 to 720): calls, successes, rate-limit / auth / other failures, tokens, average latency, the latest error. Every attempt counts, fallbacks included; rows older than 30 days are pruned on startup |
+| `GET /usage?hours=24` | per chain entry over the last `hours`, or all that is kept with no `hours`: calls, successes, rate-limit / auth / other failures, tokens, average latency, the latest error. Every attempt counts, fallbacks included. How long it is kept is `KEEP_DAYS` in [`router/usage.py`](router/usage.py), the one place it is set: older rows are pruned on startup, and a larger `hours` is a 422 |
 
 **POST /chat** — send a message and get a response. Also supports tool/function calling, so it can serve as the transport for other services (like `orchestrator`) that need an LLM to choose between tools rather than just returning text.
 
@@ -70,7 +73,7 @@ curl -X POST http://localhost:8000/chat \
 # {"content": "...", "model": "gemini/gemini-3.5-flash-lite", "tool_calls": null}
 ```
 
-Request body: `{ "messages": [...], "model": "...", "tools": [...], "tool_choice": "..." }` — `model` is optional; omit it or pass `"auto"` for the default priority order, or name one of the providers from `/providers` to start there instead (still falls back through the rest on failure). A `model` that is not in the chain now, such as an entry switched off or removed after a run picked it, runs the whole chain like `"auto"`, so a run that picked it goes on. `tools`/`tool_choice` are optional OpenAI-style tool schemas/choice strings, forwarded to `router.router.chat()` as-is only when present. See `router/router.py`'s `chat()` for the exact behavior.
+Request body: `{ "messages": [...], "model": "...", "tools": [...], "tool_choice": "..." }` — `model` is optional; omit it or pass `"auto"` for the default priority order, or name a chain entry (its `name` from `/providers`) to start there instead (still falls back through the rest on failure). A `model` that is not in the chain now, such as an entry switched off or removed after a run picked it, runs the whole chain like `"auto"`, so a run that picked it goes on. `tools`/`tool_choice` are optional OpenAI-style tool schemas/choice strings, forwarded to `router.router.chat()` as-is only when present. See `router/router.py`'s `chat()` for the exact behavior.
 
 Response: `{ "content": "..." | null, "model": "provider/model-name", "tool_calls": [{"function": {"name": "...", "arguments": "..."}}] | null }` — `content` is `null` when the model responded with only tool calls; `tool_calls` is `null` when it didn't call any.
 
@@ -92,4 +95,4 @@ No real API calls are made — `litellm.completion` is mocked in tests.
 
 ## Structure
 
-FastAPI app and routes are in `main.py`; the provider list, priority order, and LiteLLM router setup are in `router/`. See those files directly for current details.
+FastAPI app and the chat routes are in `main.py`, the keys, chain and usage routes in `routes/settings.py`. In `router/`: the encrypted store (`key_store.py`), the LiteLLM router built from it (`router.py`), the usage log (`usage.py`) and the chain imported on the first start (`config.py`).

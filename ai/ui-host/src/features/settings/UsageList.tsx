@@ -28,10 +28,10 @@ function inChainOrder(rows: UsageRow[], chain: ChainEntry[]): UsageRow[] {
  */
 export function UsageList({ chain }: UsageListProps) {
   const copy = SETTINGS_COPY.usage;
-  const [hours, setHours] = useState<number>(copy.ranges[0].hours);
+  const [hours, setHours] = useState<number | null>(copy.ranges[0].hours);
   // The answer, with the range it was for, so a late answer for a range no
   // longer picked is never shown.
-  const [usage, setUsage] = useState<{ hours: number; rows: UsageRow[] } | null>(null);
+  const [usage, setUsage] = useState<{ hours: number | null; rows: UsageRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
 
@@ -136,7 +136,7 @@ export function UsageList({ chain }: UsageListProps) {
         <div className="mdd-settings__segmented" role="group" aria-label={copy.rangeLabel}>
           {copy.ranges.map((range) => (
             <button
-              key={range.hours}
+              key={range.label}
               type="button"
               aria-pressed={range.hours === hours}
               onClick={() => setHours(range.hours)}

@@ -1,12 +1,12 @@
 /**
- * The copy of the LLM settings screen, as data: the provider keys, and the
+ * The copy of the Settings screen, as data: the provider keys, and the
  * chain of models ai-layer tries from top to bottom.
  */
 export const SETTINGS_COPY = {
-  title: 'LLM settings',
+  title: 'Settings',
   backHint: 'Back to the start screen',
-  // The top bar's way in, on every screen.
-  openSettings: 'LLM settings',
+  // The way in, at the bottom of the sidebar on every screen.
+  openSettings: 'Settings',
 
   chain: {
     title: 'Model chain',
@@ -100,12 +100,13 @@ export const SETTINGS_COPY = {
     title: 'Usage',
     about:
       'Every try through each chain entry, including the ones the chain fell through. Rate limits are the free tiers saying "too many calls", and the next entry takes over.',
-    // The ranges offered, in hours; ai-layer keeps 30 days.
+    // The ranges offered, in hours. null asks for all ai-layer keeps, so how
+    // long that is stays set in ai-layer only (KEEP_DAYS).
     ranges: [
       { hours: 24, label: 'Last 24 hours' },
       { hours: 24 * 7, label: 'Last 7 days' },
-      { hours: 24 * 30, label: 'Last 30 days' },
-    ],
+      { hours: null, label: 'Everything kept' },
+    ] as { hours: number | null; label: string }[],
     rangeLabel: 'Range',
     refresh: 'Refresh',
     total: (calls: number, rateLimited: number, failed: number) =>

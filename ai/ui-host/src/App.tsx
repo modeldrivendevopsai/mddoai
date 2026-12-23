@@ -90,7 +90,7 @@ function IntegrationScreenRoute() {
   return <IntegrationScreen onBack={() => navigate(ROUTES.platforms)} />
 }
 
-// The LLM keys and chain. Reached from the top bar on any screen; its header
+// The LLM keys and chain. Reached from the bottom of the sidebar on any screen; its header
 // goes back to the start screen.
 function SettingsScreenRoute() {
   const navigate = useNavigate()

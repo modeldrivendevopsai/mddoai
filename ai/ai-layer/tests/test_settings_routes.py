@@ -3,6 +3,7 @@ real router rebuild; only the one-token provider check is mocked."""
 import sqlite3
 import sys
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +11,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from conftest import reload_router_modules
+from router.usage import KEEP_DAYS
 
 SECRET = "gsk_route_test_secret_0001"
 NEW_SECRET = "gsk_route_test_secret_0002"
@@ -240,6 +242,16 @@ def test_usage_endpoint_names_each_entry(app):
     assert rows[entry["id"]]["key_label"] == "Murad's key" and rows[entry["id"]]["in_chain"] is True
     assert rows["c_gone"]["in_chain"] is False
     assert client.get("/usage?hours=0").status_code == 422
+
+
+def test_usage_endpoint_covers_all_that_is_kept_and_no_more(app):
+    client, router_module, _ = app
+    router_module.usage.record("c_old", "groq/a", ok=True, at=datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS - 1))
+
+    assert "c_old" not in {r["entry_id"] for r in client.get("/usage?hours=24").json()}
+    assert "c_old" in {r["entry_id"] for r in client.get("/usage").json()}
+    assert client.get(f"/usage?hours={KEEP_DAYS * 24}").status_code == 200
+    assert client.get(f"/usage?hours={KEEP_DAYS * 24 + 1}").status_code == 422
 
 
 def test_entry_for_another_providers_model_is_refused_before_any_test_call(app):

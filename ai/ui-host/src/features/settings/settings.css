@@ -1,4 +1,4 @@
-/* The LLM settings screen: the model chain and the keys. It belongs to
+/* The Settings screen: the model chain and the keys. It belongs to
    neither mode, so its band is neutral, not blue or purple. */
 
 /* The app has no global box-sizing reset, and the shell clips overflow. */
@@ -9,7 +9,20 @@
   box-sizing: border-box;
 }
 
+/* relative: the visually hidden labels are placed inside the screen. Without it
+   they sit against the page and stretch it below the shell, which left a blank
+   area and a second scrollbar under the forms. */
 .mdd-settings {
+  /* The screen's sizes, built from the spacing scale. */
+  --settings-control-height: var(--space-7);
+  --settings-control-height-sm: var(--space-6);
+  --settings-icon-button: calc(var(--space-6) - var(--space-1));
+  --settings-hairline-gap: calc(var(--space-1) / 2);
+  --settings-switch-inset: var(--settings-hairline-gap);
+  --settings-switch-knob: var(--space-3);
+  --settings-switch-width: calc(2 * var(--settings-switch-knob) + 2 * var(--settings-switch-inset));
+  --settings-switch-height: calc(var(--settings-switch-knob) + 2 * var(--settings-switch-inset));
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -20,7 +33,7 @@
   align-items: center;
   padding: var(--space-4) var(--space-6);
   background: var(--surface-sunken);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: var(--border-hairline) solid var(--border-subtle);
 }
 .mdd-settings__band h1 {
   margin: 0;
@@ -103,18 +116,18 @@
   padding: var(--space-3) var(--space-4);
   text-align: left;
   vertical-align: middle;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: var(--border-hairline) solid var(--border-subtle);
   color: var(--neutral-800);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 .mdd-settings__table thead th {
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--neutral-600);
   border-bottom-color: var(--border-default);
 }
 .mdd-settings__table tbody th {
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   color: var(--neutral-950);
 }
 /* A switched-off entry stays in its place, greyed out. */
@@ -149,7 +162,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-xs);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   color: var(--danger-500);
 }
 
@@ -172,13 +185,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--settings-icon-button);
+  height: var(--settings-icon-button);
   padding: 0;
   vertical-align: middle;
   color: var(--neutral-700);
   background: none;
-  border: 1px solid var(--border-default);
+  border: var(--border-hairline) solid var(--border-default);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -208,8 +221,8 @@
 }
 .mdd-settings__switch-knob {
   position: relative;
-  width: 28px;
-  height: 16px;
+  width: var(--settings-switch-width);
+  height: var(--settings-switch-height);
   background: var(--neutral-300);
   border-radius: var(--radius-pill);
   transition: background var(--duration-fast) var(--ease-out);
@@ -217,10 +230,10 @@
 .mdd-settings__switch-knob::after {
   content: '';
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
+  top: var(--settings-switch-inset);
+  left: var(--settings-switch-inset);
+  width: var(--settings-switch-knob);
+  height: var(--settings-switch-knob);
   background: var(--surface-card);
   border-radius: 50%;
   transition: transform var(--duration-fast) var(--ease-out);
@@ -232,7 +245,7 @@
   background: var(--success-500);
 }
 .mdd-settings__switch.is-on .mdd-settings__switch-knob::after {
-  transform: translateX(12px);
+  transform: translateX(var(--settings-switch-knob));
 }
 
 /* Forms: add a key, add a model to the chain. */
@@ -245,46 +258,45 @@
 .mdd-settings__field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  flex: 1 1 200px;
+  gap: var(--space-2);
+  flex: 1 1 12.5rem;
   min-width: 0;
 }
 .mdd-settings__field--wide {
-  flex: 2 1 320px;
+  flex: 2 1 20rem;
 }
 .mdd-settings__field label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
   color: var(--text-strong);
 }
 .mdd-settings__input {
   width: 100%;
-  height: 40px;
-  padding: 0 12px;
+  height: var(--settings-control-height);
+  padding: 0 var(--space-3);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--text-strong);
   background: var(--surface-card);
-  border: 1px solid var(--border-default);
+  border: var(--border-hairline) solid var(--border-default);
   border-radius: var(--radius-md);
 }
 .mdd-settings__input.mdd-settings__mono {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--text-xs);
 }
 .mdd-settings__input--sm {
-  width: 220px;
-  height: 32px;
+  width: 14rem;
+  height: var(--settings-control-height-sm);
 }
 .mdd-settings__input:focus {
   outline: none;
   border-color: var(--brand);
   box-shadow: var(--ring-brand);
 }
-/* The button lines up with the inputs, under the labels. */
+/* The button sits on the inputs' line, under the labels. */
 .mdd-settings__form-actions {
-  align-self: flex-start;
-  padding-top: 25px;
+  align-self: flex-end;
 }
 .mdd-settings__form-message {
   flex-basis: 100%;
@@ -292,8 +304,8 @@
 
 .mdd-settings__visually-hidden {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--border-hairline);
+  height: var(--border-hairline);
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -301,8 +313,8 @@
 
 .mdd-settings__switch:focus-visible,
 .mdd-settings__icon-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: var(--border-thick) solid var(--focus-ring);
+  outline-offset: var(--border-thick);
 }
 
 /* Usage: a range picker, a one-line total, and a table of counts. */
@@ -314,7 +326,7 @@
 }
 .mdd-settings__segmented {
   display: inline-flex;
-  padding: 2px;
+  padding: var(--settings-hairline-gap);
   background: var(--surface-sunken);
   border-radius: var(--radius-md);
 }
@@ -330,13 +342,13 @@
 }
 .mdd-settings__segmented button[aria-pressed='true'] {
   color: var(--neutral-950);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   background: var(--surface-card);
   box-shadow: var(--shadow-xs);
 }
 .mdd-settings__segmented button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: var(--border-thick) solid var(--focus-ring);
+  outline-offset: var(--border-hairline);
 }
 .mdd-settings__usage-total {
   margin: 0;
@@ -350,23 +362,23 @@
 }
 .mdd-settings__usage td.is-warning {
   color: var(--warning-700);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .mdd-settings__usage td.is-danger {
   color: var(--danger-text);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .mdd-settings__usage-key {
   display: block;
-  margin-top: 2px;
+  margin-top: var(--settings-hairline-gap);
   font-size: var(--text-xs);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   color: var(--text-muted);
 }
 .mdd-settings__usage-error {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--settings-hairline-gap);
 }
 .mdd-settings__usage-when {
   font-size: var(--text-xs);
