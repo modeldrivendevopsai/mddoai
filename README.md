@@ -176,7 +176,7 @@ This creates executable scripts in `build/install/com.mddoai/bin/`.
 
 - In PowerShell: Use `./cli.bat` (as shown above).
 - In CMD: Use `.\cli.bat` instead.
-- On Linux/macOS: Use `./cli.sh` (if available) or adapt accordingly.
+- On Linux/macOS: Use `./cli` instead, from the `main` directory.
 
 ---
 
@@ -420,7 +420,7 @@ The project folder structure consists of these folders:
 
 - `meta_models` - this folder contains meta-models used by this project that are modeled using the EMF (Eclipse Modelling Framework).
 
-- `pipeline_tests` - this contains bash scripts that the pipeline runs to do some testing, for example to test wheter a file exists or not.
+- `pipeline_tests` - this contains bash scripts that the pipeline runs to do some testing, for example to test whether a file exists or not.
 
 - `update_site` - this folder contains the reference to the feature from the feature folder and it is responsible for building the update site.
 
