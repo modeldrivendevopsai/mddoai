@@ -125,7 +125,7 @@ export default function IntegrationScreen({ onBack }: IntegrationScreenProps) {
     retry,
     sendMessage,
     changeModel,
-    reset,
+    startBlankRun,
     resume,
     fork,
     loadPublishDefaults,
@@ -134,20 +134,21 @@ export default function IntegrationScreen({ onBack }: IntegrationScreenProps) {
     purge,
   } = useIntegration(runId)
 
-  // "Add a new platform" in the sidebar links here with a flag in the URL's
-  // query that asks for a blank run. It is a real signal to actually reset the
-  // current run, not just a route change to a
-  // URL that might already be the one we're on. Deliberately a blank reset(), not
-  // handleRestart's "re-run the same platform" below: "Add a new platform"
-  // means a different platform, an empty DocsStartForm is the right result.
-  // No confirm(): the current run isn't deleted, it stays viewable and
+  // "Add a new platform" in the sidebar and "+ New platform" on the platforms
+  // list link here with a flag in the URL's query that asks for a blank run. It
+  // is a real signal to actually replace the current run, not just a route
+  // change to a URL that might already be the one we're on. Deliberately a
+  // blank run, not handleRestart's "re-run the same platform" below: "Add a new
+  // platform" means a different platform, an empty DocsStartForm is the right
+  // result. No confirm(): the current run isn't deleted, it stays viewable and
   // resumable as history (the backend keeps it, and POST /resume/{run_id}
   // can bring it back), it just stops being the live/interactive one until
-  // resumed. Skipped when nothing's actually running yet, so clicking it
-  // from an already-blank form is silent.
+  // resumed. startBlankRun leaves a live run that has nothing in it alone, so
+  // clicking it from an already-blank form is silent. It checks the backend
+  // for that, since `started` is still false on arriving from another screen.
   useEffect(() => {
     if (!isNewRunRequested(searchParams)) return
-    if (started) void reset()
+    void startBlankRun()
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -156,8 +157,8 @@ export default function IntegrationScreen({ onBack }: IntegrationScreenProps) {
       },
       { replace: true }
     )
-    // Only the URL's new-run flag should ever re-trigger this; started/reset
-    // are read at the moment it fires, not watched for changes.
+    // Only the URL's new-run flag should ever re-trigger this; startBlankRun
+    // is read at the moment it fires, not watched for changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
@@ -181,11 +182,11 @@ export default function IntegrationScreen({ onBack }: IntegrationScreenProps) {
   // docs options, re-crawled from stage 0) — different from "Add a new
   // platform" above, which really does want a blank form for a different
   // platform. originalDocsInput reads the real input back out of this run's
-  // own first docs event rather than a blank reset(), since that's the
+  // own first docs event rather than a blank run, since that's the
   // whole point of "restart": redo this, not clear it. Falls back to a
   // no-op if that data isn't there for some reason (can't restart what was
   // never really started), rather than silently degrading into a blank
-  // reset the human didn't ask for.
+  // run the human didn't ask for.
   const handleRestart = () => {
     const original = originalDocsInput(events)
     if (!original) return

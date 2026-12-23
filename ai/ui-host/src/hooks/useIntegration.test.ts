@@ -195,3 +195,62 @@ describe("useIntegration", () => {
     expect(result.current.replying).toBe(true)
   })
 })
+
+describe("useIntegration, starting a blank run", () => {
+  const startedRun: OrchestratorEvent = { type: "call_started", stage: "docs", timestamp: 0, data: {} }
+
+  // What the backend does on POST /reset: a fresh run with no events.
+  function resetMakesBlankRun() {
+    vi.mocked(service.resetPipeline).mockImplementation(async () => {
+      server = { ...server, run_id: "run-blank", events: [], current_stage: "docs" }
+      return { status: "reset" }
+    })
+  }
+
+  it("replaces a live run that has started, though the hook has not loaded it yet", async () => {
+    server = { ...server, events: [startedRun] }
+    resetMakesBlankRun()
+    // Called at once, as the screen does when "+ New platform" mounts it: the
+    // hook has not fetched the live run, so its own `started` is still false.
+    const { result } = renderHook(() => useIntegration())
+    expect(result.current.started).toBe(false)
+
+    await act(() => result.current.startBlankRun())
+
+    expect(service.resetPipeline).toHaveBeenCalledOnce()
+    expect(result.current.viewedRunId).toBe("run-blank")
+    expect(result.current.events).toEqual([])
+    expect(result.current.started).toBe(false)
+  })
+
+  it("replaces the live run once when asked twice at once, as StrictMode's repeated effect does", async () => {
+    server = { ...server, events: [startedRun] }
+    resetMakesBlankRun()
+    const { result } = renderHook(() => useIntegration())
+
+    await act(async () => {
+      await Promise.all([result.current.startBlankRun(), result.current.startBlankRun()])
+    })
+
+    expect(service.resetPipeline).toHaveBeenCalledOnce()
+  })
+
+  it("leaves a live run alone that has no pipeline activity, so no empty run piles up", async () => {
+    const { result } = renderHook(() => useIntegration())
+
+    await act(() => result.current.startBlankRun())
+
+    expect(service.resetPipeline).not.toHaveBeenCalled()
+  })
+
+  it("says why when the live run cannot be replaced, and keeps showing it", async () => {
+    server = { ...server, events: [startedRun] }
+    vi.mocked(service.resetPipeline).mockRejectedValue(new Error("A stage is still running."))
+    const { result } = renderHook(() => useIntegration())
+
+    await act(() => result.current.startBlankRun())
+
+    expect(result.current.error).toBe("A stage is still running.")
+    await waitFor(() => expect(result.current.started).toBe(true))
+  })
+})
