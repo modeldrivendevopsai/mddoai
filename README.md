@@ -78,6 +78,7 @@ docker run --rm \
 - **`$(pwd)`** = current directory
 - **`-v`** mounts host folders to container paths
 - **`--rm`** automatically removes the container after execution
+- The images are built for **linux/amd64** only. On an ARM machine, [build from source](#building-from-source) instead.
 
 **Alternative - Using absolute paths:**
 
