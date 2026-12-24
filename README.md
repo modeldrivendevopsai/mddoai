@@ -42,6 +42,10 @@ Choose your method below:
 
 **Fastest way to get started** - no build required!
 
+### Prerequisites
+
+- **Docker** installed and running
+
 ### Step 1: Pull the Image
 
 ```bash
@@ -108,7 +112,7 @@ docker run --rm \
 
 ### Prerequisites
 
-- **Java 21** or later
+- **Java 21** (Java 25 is not supported yet)
 - **Git** for cloning the repository
 
 ### Step 1: Clone the Repository
