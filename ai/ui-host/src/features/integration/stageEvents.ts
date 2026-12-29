@@ -17,10 +17,11 @@ export function latestCallResult(events: OrchestratorEvent[], stage: StageId | n
 
 // The very first docs call_started event's data — the real
 // platform_description/seed_url/docsOptions this run was actually started
-// with. A retry reuses last_context server-side rather than firing a new
-// call_started with fresh data, so this first event stays the one
-// authoritative record of what the run is actually for, for as long as the
-// run exists. Used by Restart to re-run the same platform from scratch,
+// with, the one authoritative record of what the run is actually for, for as
+// long as the run exists. Only the documentation itself (the URL or uploaded
+// PDF) comes from the latest docs call: a person can swap it from the docs
+// panel before approving, and Restart keeps the swap. Used by Restart to
+// re-run the same platform from scratch,
 // as opposed to "Add a new platform", which really does want a blank form
 // (see IntegrationScreen's handleRestart vs. its ?new=1 handling).
 export function originalDocsInput(
@@ -38,8 +39,11 @@ export function originalDocsInput(
   if (typeof data.max_depth === "number") docsOptions.max_depth = data.max_depth
   if (typeof data.force_refresh === "boolean") docsOptions.force_refresh = data.force_refresh
   if (typeof data.mock === "boolean") docsOptions.mock = data.mock
+  const latest = [...events].reverse().find((e) => e.stage === "docs" && e.type === "call_started")?.data ?? data
+  const seedUrl = typeof latest.seed_url === "string" ? latest.seed_url : data.seed_url
+  if (typeof latest.document_upload === "string") docsOptions.document_upload = latest.document_upload
   if (typeof data.schema_url === "string") docsOptions.schema_url = data.schema_url
   if (typeof data.schema_in_docs === "boolean") docsOptions.schema_in_docs = data.schema_in_docs
   if (typeof data.crawl === "boolean") docsOptions.crawl = data.crawl
-  return { platformDescription: data.platform_description, seedUrl: data.seed_url, docsOptions }
+  return { platformDescription: data.platform_description, seedUrl, docsOptions }
 }

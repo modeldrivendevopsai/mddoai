@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { Button, CodeBlock, StageInfoNote } from "design-system"
 import "design-system/integration.css"
 import type { StagePanelProps } from "orchestrator-types"
+import { DocsSourceFields, useDocsSource } from "./DocsSource"
 
 // Docs's own stage panel — approve/retry when Docs is the live pending stage
 // (onApprove/onRetry given), a read-only "back to current" view when it's a
@@ -13,13 +14,16 @@ import type { StagePanelProps } from "orchestrator-types"
 export function DocsStagePanel({
   busy,
   latestResult,
+  events,
   onApprove,
   onRetry,
+  onUploadPdf,
   onBack,
   readOnly = false,
   stageDetail = null,
 }: StagePanelProps) {
   const [correction, setCorrection] = useState("")
+  const source = useDocsSource(events)
   const failed = latestResult?.type === "call_failed"
   const output = failed
     ? String(latestResult?.data?.error ?? "Stage failed.")
@@ -35,6 +39,7 @@ export function DocsStagePanel({
           </Button>
         </div>
         <StageInfoNote detail={stageDetail} />
+        {source.current && <DocsSourceFields value={source.current} onChange={() => {}} disabled />}
         <CodeBlock code={output} title="docs output (read-only)" lang="docs" />
       </Panel>
     )
@@ -46,6 +51,16 @@ export function DocsStagePanel({
     <Panel>
       <h2 style={headingStyle}>Docs stage output</h2>
       <StageInfoNote detail={stageDetail} />
+      {/* Another URL or PDF takes effect with New draft, and until then the
+          output above it is from the old one, so Approve waits for it. */}
+      {source.value && (
+        <DocsSourceFields
+          value={source.value}
+          onChange={source.setValue}
+          onUploadPdf={onUploadPdf}
+          disabled={busy || readOnly}
+        />
+      )}
 
       {/* Matches Callout.jsx's real "danger" tone exactly: bg danger-100,
           border --danger-border (not the fully-saturated danger-500),
@@ -96,7 +111,7 @@ export function DocsStagePanel({
         <Button
           variant="primary"
           size="sm"
-          disabled={busy || !hasResult || failed || readOnly}
+          disabled={busy || !hasResult || failed || readOnly || source.overrides !== undefined}
           onClick={() => onApprove?.()}
         >
           Approve
@@ -104,9 +119,9 @@ export function DocsStagePanel({
         <Button
           variant="secondary"
           size="sm"
-          disabled={busy || readOnly}
+          disabled={busy || readOnly || source.empty}
           onClick={() => {
-            onRetry?.(correction.trim() || undefined)
+            onRetry?.(correction.trim() || undefined, source.overrides)
             setCorrection("")
           }}
         >

@@ -346,6 +346,19 @@ CLEAN_CONTENT_PROMPT: >-
   it completely unchanged. Respond with ONLY the cleaned markdown, no preamble, no
   explanation, no code fence wrapping the whole response.
 
+# --- Uploaded PDF documentation (POST /convert/pdf) ------------------------------
+
+# The largest PDF an upload may be, in bytes: 5 MiB, the same as the agents'
+# attachment uploads, so the UI proxy's body-size limit (UI_MAX_BODY_SIZE, set
+# just above that) lets it through with no change.
+MAX_PDF_BYTES: 5242880
+
+# Only the first MAX_PDF_PAGES pages of a PDF are read, so one upload stays
+# inside the time a person waits on it (CONVERT_PDF_TIMEOUT in the retrieval
+# client, 30 s). Measured: about 90 ms a page with fonts, positions and tables
+# read (100 pages in 9 s), so 200 pages take about 18 s.
+MAX_PDF_PAGES: 200
+
 # Used by schemas.py to order the shortlist of catalog entries. The final
 # sentence is load-bearing: the answer is parsed as one JSON array of URLs, the
 # same contract as LINK_RANKING_PROMPT.

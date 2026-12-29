@@ -75,3 +75,17 @@ def test_a_schema_lookup_waits_longer_at_each_caller_than_the_work_behind_it():
     builder_caller = _constant(AI_DIR / "clients" / "cicd_platform_builder_client.py", "SCHEMA_FIND_TIMEOUT")
 
     assert builder_caller > retrieval_caller > catalog_and_ranking
+
+
+def test_a_pdf_upload_waits_longer_than_reading_the_pdf_and_keeping_its_text():
+    caller = _constant(AI_DIR / "clients" / "cicd_platform_builder_client.py", "PDF_UPLOAD_TIMEOUT")
+    reading = _constant(AI_DIR / "clients" / "retrieval_client.py", "CONVERT_PDF_TIMEOUT")
+    keeping = _constant(AI_DIR / "clients" / "journal_client.py", "UPLOAD_TIMEOUT")
+
+    assert caller > reading + keeping
+
+
+def test_a_pdf_upload_fits_the_ui_body_size_set_for_attachments():
+    retrieval = _retrieval_setting("MAX_PDF_BYTES")
+
+    assert retrieval <= _constant(AI_DIR / "journal" / "settings.py", "MAX_UPLOAD_BYTES")

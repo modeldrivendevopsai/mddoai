@@ -60,7 +60,10 @@ _REQUIRES_MANUAL_START = {"psm", "atl", "acceleo"}
 # prompt constraints, while still running the real validator-agent call. A stage
 # absent from this mapping accepts none.
 _STAGE_OVERRIDE_KEYS: dict[str, set[str]] = {
-    "docs": {"seed_url", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock", "schema_url", "schema_in_docs", "crawl"},
+    "docs": {
+        "seed_url", "document_upload", "hint", "exclude_urls", "max_pages", "max_depth", "force_refresh", "mock",
+        "schema_url", "schema_in_docs", "crawl",
+    },
     "psm": {"mock"},
     "atl": {"mock"},
     "acceleo": {"mock"},
@@ -294,6 +297,12 @@ class IntegrationRun:
                 f"it only accepts {sorted(allowed_keys)}."
             )
         context = {**self.last_context, **overrides}
+        # A run started from an uploaded PDF reads the PDF before any URL. A new
+        # seed_url on a rerun is a person switching to a website, so the PDF goes;
+        # a new document_upload is a person replacing the PDF (or a URL) with
+        # another, which the docs stage then reads in place of the URL.
+        if overrides.get("seed_url"):
+            context.pop("document_upload", None)
         self.run_stage_async(context)
         return {"status": "started", "stage": self.current_stage}
 

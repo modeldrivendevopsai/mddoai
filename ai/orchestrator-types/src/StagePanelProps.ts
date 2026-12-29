@@ -8,7 +8,9 @@ import type {
   PromptDiff,
   PromptPreview,
   StageDetail,
+  RerunOverrides,
   StageId,
+  UploadedDocument,
 } from "./orchestrator"
 
 // Shared prop contract every per-stage panel (PsmStagePanel, AtlStagePanel,
@@ -30,7 +32,12 @@ export interface StagePanelProps {
   runId: string | null
   // Present only when this stage is the live pending one.
   onApprove?: () => void
-  onRetry?: (correction?: string) => void
+  // `overrides` changes the stage's input for the new draft: the docs panel
+  // passes another URL or uploaded PDF this way.
+  onRetry?: (correction?: string, overrides?: RerunOverrides) => void
+  // Uploads and reads a PDF of the documentation, for the docs panel to replace
+  // the run's documentation with before docs is approved.
+  onUploadPdf?: (file: File) => Promise<UploadedDocument>
   // Starts a genuinely new run seeded with this run's own real output up
   // to (not including) fromStage, then pauses there pending review - the
   // real target for "the problem was actually in an earlier stage, let me

@@ -1180,6 +1180,43 @@ def test_publish_defaults_show_the_runs_platform_description():
     assert response.json()["name"] == "A GitLab CI platform"
 
 
+def test_docs_pdf_upload_endpoint_forwards_the_file_and_returns_the_kept_name():
+    from clients import cicd_platform_builder_client
+
+    kept = {"document_upload": "abc-manual.md", "filename": "manual.pdf", "page_count": 4}
+    with patch.object(cicd_platform_builder_client, "upload_docs_pdf", return_value=kept) as upload:
+        response = client.post("/docs/pdf-uploads", files={"file": ("manual.pdf", b"%PDF-1.4", "application/pdf")})
+    upload.assert_called_once_with("manual.pdf", b"%PDF-1.4")
+    assert response.json() == kept
+
+
+def test_docs_pdf_upload_endpoint_surfaces_a_refusal_as_400():
+    from clients import cicd_platform_builder_client
+    from clients.cicd_platform_builder_client import CicdPlatformBuilderError
+
+    refusal = CicdPlatformBuilderError(400, "scan.pdf: the PDF has no text to read")
+    with patch.object(cicd_platform_builder_client, "upload_docs_pdf", side_effect=refusal):
+        response = client.post("/docs/pdf-uploads", files={"file": ("scan.pdf", b"%PDF-", "application/pdf")})
+    assert response.status_code == 400
+    assert response.json()["detail"] == "scan.pdf: the PDF has no text to read"
+
+
+def test_start_endpoint_forwards_document_upload_in_docs_options():
+    from clients import cicd_platform_builder_client
+
+    with patch.object(cicd_platform_builder_client, "start_pipeline", return_value={"status": "started"}) as start:
+        client.post("/start", json={"platform_description": "TeamCity", "seed_url": "", "document_upload": "abc-manual.md"})
+    assert start.call_args.args[3] == {"document_upload": "abc-manual.md"}
+
+
+def test_rerun_endpoint_forwards_another_uploaded_pdf_for_the_docs_stage():
+    from clients import cicd_platform_builder_client
+
+    with patch.object(cicd_platform_builder_client, "rerun_stage", return_value={"status": "started"}) as rerun:
+        client.post("/rerun/docs", json={"overrides": {"document_upload": "def-variables.md"}})
+    rerun.assert_called_once_with("docs", {"document_upload": "def-variables.md"})
+
+
 def test_settings_passes_keys_and_chain_requests_through_to_ai_layer():
     with patch.object(ai_layer_client, "settings_request", return_value=(201, {"id": "c_1"})) as passthrough:
         response = client.post("/settings/chain", json={"key_id": "k_1", "model": "groq/a"})

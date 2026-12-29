@@ -267,6 +267,9 @@ export type ReviewResponse = StartedResponse | CompleteResponse | RerunStatusRes
 
 export interface RerunOverrides {
   seed_url?: string
+  // The name uploadDocumentationPdf returned: the run reads that PDF's text
+  // instead of crawling a URL. On a rerun, it replaces the run's documentation.
+  document_upload?: string
   hint?: string
   exclude_urls?: string[]
   max_pages?: number
@@ -335,6 +338,15 @@ export interface Provider {
 // docs stage takes these real retrieval parameters at start time too, not
 // only on a retry (see ai/orchestrator's main.py StartRequest).
 export type DocsOptions = Omit<RerunOverrides, "seed_url">
+
+// POST /docs/pdf-uploads: a PDF's text, read and kept for a run to start from.
+export interface UploadedDocument {
+  document_upload: string
+  filename: string
+  // Pages read, and pages in the file: fewer were read past the page limit.
+  page_count: number
+  total_pages: number
+}
 
 // --- Modular prompt builder ------------------------------------------------
 // Mirrors the backend's own real prompt-constraints shapes exactly: an
