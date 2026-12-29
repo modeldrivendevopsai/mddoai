@@ -1,16 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
+  addEntry,
+  deleteKey,
   deleteRun,
   findSchemas,
   getEvents,
   getPlatform,
   getPlatforms,
+  getProviderModels,
   getProviders,
+  getUsage,
   getRunEvolution,
   getRuns,
   previewPromptConstraints,
   publishPlatform,
   purgePlatform,
+  reorderChain,
   rerunStage,
   resetPipeline,
   resumeRun,
@@ -547,5 +552,72 @@ describe("orchestratorService", () => {
     const file = new File(["%PDF-"], "huge.pdf", { type: "application/pdf" })
 
     await expect(uploadDocumentationPdf(file)).rejects.toThrow("huge.pdf is too large to upload.")
+  })
+})
+
+describe("LLM settings calls", () => {
+  const answer = (status: number, body?: unknown) =>
+    vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body })
+
+  it("reorderChain puts the whole new order to the orchestrator's settings proxy", async () => {
+    const mockFetch = answer(200, [])
+    vi.stubGlobal("fetch", mockFetch)
+
+    await reorderChain(["c_2", "c_1"])
+
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/chain/order", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entry_ids: ["c_2", "c_1"] }),
+    })
+  })
+
+  it("addEntry surfaces ai-layer's reason when the test call fails", async () => {
+    vi.stubGlobal("fetch", answer(422, { detail: "The test call failed: bad key" }))
+
+    await expect(addEntry("k_1", "groq/x")).rejects.toMatchObject({
+      message: "The test call failed: bad key",
+      status: 422,
+    })
+  })
+
+  it("deleteKey reads no body from a 204", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: async () => {
+        throw new Error("no body")
+      },
+    })
+    vi.stubGlobal("fetch", mockFetch)
+
+    await expect(deleteKey("k/1")).resolves.toBeUndefined()
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/keys/k%2F1", { method: "DELETE" })
+  })
+
+  it("getProviderModels asks for one provider's model names", async () => {
+    const mockFetch = answer(200, ["gemini/gemini-2.5-flash"])
+    vi.stubGlobal("fetch", mockFetch)
+
+    expect(await getProviderModels("gemini")).toEqual(["gemini/gemini-2.5-flash"])
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/provider-types/gemini/models", { method: "GET" })
+  })
+
+  it("getUsage asks for the range in hours", async () => {
+    const mockFetch = answer(200, [])
+    vi.stubGlobal("fetch", mockFetch)
+
+    await getUsage(168)
+
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/usage?hours=168", { method: "GET" })
+  })
+
+  it("getUsage with no range asks for all that ai-layer keeps", async () => {
+    const mockFetch = answer(200, [])
+    vi.stubGlobal("fetch", mockFetch)
+
+    await getUsage(null)
+
+    expect(mockFetch).toHaveBeenCalledWith("/orchestrator-api/settings/usage", { method: "GET" })
   })
 })

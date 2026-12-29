@@ -273,6 +273,26 @@ def test_the_ai_layers_keys_file_is_its_own_required_setting_and_must_exist():
     assert required is True, "the keys file must exist: the service cannot start without keys"
 
 
+def test_only_the_ai_layer_mounts_its_key_store_folder_and_is_told_where_it_is():
+    """The store holds the encrypted LLM keys: no other service may see it."""
+    mounts = [
+        (name, volume)
+        for name, service in _services().items()
+        for volume in service.get("volumes", [])
+        if isinstance(volume, dict) and volume.get("source") == "${MDDOAI_AI_LAYER_DATA_DIR:?}"
+    ]
+
+    assert [name for name, _ in mounts] == ["ai-layer"], mounts
+    _, volume = mounts[0]
+    assert volume.get("read_only") is not True, "ai-layer writes its store"
+    assert _environment(_services()["ai-layer"]).get("AI_LAYER_DATA_DIR") == volume["target"]
+
+
+@pytest.mark.parametrize("template", sorted(TEMPLATES_DIR.glob("*/config.env")), ids=lambda path: path.parent.name)
+def test_every_template_asks_for_the_ai_layers_key_store_folder(template):
+    assert re.search(r"^MDDOAI_AI_LAYER_DATA_DIR=", template.read_text(encoding="utf-8"), re.MULTILINE)
+
+
 def test_no_host_setting_is_used_for_two_things():
     settings = [HOST_FOLDER_SETTING.match(source).group(1) for _, source in _host_folder_mounts() if HOST_FOLDER_SETTING.match(source)]
     settings += [HOST_FOLDER_SETTING.match(path).group(1) for _, path, _ in _env_file_entries() if HOST_FOLDER_SETTING.match(path)]

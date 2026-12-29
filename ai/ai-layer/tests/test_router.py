@@ -8,7 +8,6 @@ Tests verify:
 import pytest
 from unittest.mock import MagicMock, patch
 
-from litellm import Router
 from litellm.exceptions import BadRequestError, RateLimitError
 
 from conftest import reload_router_modules
@@ -36,16 +35,9 @@ def _reset_confirmed_no_temperature():
 
 
 def make_router():
-    names = [m["name"] for m in AVAILABLE]
-    router = Router(
-        model_list=[
-            {"model_name": m["name"], "litellm_params": {"model": m["model"], "api_key": m["key"]}}
-            for m in AVAILABLE
-        ],
-        fallbacks=[{names[i]: names[i + 1:]} for i in range(len(names) - 1)],
-        num_retries=0,
-    )
-    return router, names[0]
+    # The real router, as reload_chain() built it from the store, which conftest's
+    # fake env keys filled on first start.
+    return router_module._router, router_module.chain_names()[0]
 
 
 def ok_response(model):
@@ -137,7 +129,7 @@ def test_providers_1_to_3_fail_groq_handles_it():
 
 
 def test_chat_starts_from_requested_model():
-    names = [m["name"] for m in AVAILABLE]
+    names = router_module.chain_names()
     requested = names[2]
 
     with patch.object(router_module, "_router") as mock_router:
@@ -148,7 +140,7 @@ def test_chat_starts_from_requested_model():
 
 
 def test_chat_ignores_invalid_model_and_uses_default():
-    names = [m["name"] for m in AVAILABLE]
+    names = router_module.chain_names()
 
     with patch.object(router_module, "_router") as mock_router:
         mock_router.completion.return_value = ok_response(AVAILABLE[0]["model"])
@@ -162,7 +154,7 @@ def test_chat_retries_without_temperature_on_deprecation_error():
     # 400s the instant `temperature` is present at all, even at its default
     # value ("`temperature` is deprecated for this model"). chat() must
     # retry once with temperature stripped rather than surface that error.
-    names = [m["name"] for m in AVAILABLE]
+    names = router_module.chain_names()
     deprecation_error = BadRequestError(
         message="litellm.BadRequestError: AnthropicException - `temperature` is deprecated for this model.",
         model=AVAILABLE[0]["model"],
@@ -187,7 +179,7 @@ def test_chat_skips_temperature_on_repeat_call_to_a_confirmed_model():
     # temperature, a later call to that SAME model should not pay for the
     # same doomed round trip again - it should send the no-temperature
     # request directly, in one call, not two.
-    names = [m["name"] for m in AVAILABLE]
+    names = router_module.chain_names()
     deprecation_error = BadRequestError(
         message="litellm.BadRequestError: AnthropicException - `temperature` is deprecated for this model.",
         model=AVAILABLE[0]["model"],
@@ -208,7 +200,7 @@ def test_chat_skips_temperature_on_repeat_call_to_a_confirmed_model():
 
 
 def test_chat_does_not_retry_on_unrelated_bad_request_error():
-    names = [m["name"] for m in AVAILABLE]
+    names = router_module.chain_names()
     unrelated_error = BadRequestError(
         message="litellm.BadRequestError: AnthropicException - some other real validation failure",
         model=AVAILABLE[0]["model"],
@@ -227,7 +219,7 @@ def test_chat_does_not_retry_on_unrelated_bad_request_error():
 
 
 def test_chat_explicit_auto_uses_default():
-    names = [m["name"] for m in AVAILABLE]
+    names = router_module.chain_names()
 
     with patch.object(router_module, "_router") as mock_router:
         mock_router.completion.return_value = ok_response(AVAILABLE[0]["model"])

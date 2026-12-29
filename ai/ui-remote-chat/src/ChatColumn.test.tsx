@@ -3,17 +3,17 @@
 // What the chat shows while a message is answered in the background, and
 // when answering it failed.
 import { cleanup, render, screen } from "@testing-library/react"
-import type { OrchestratorEvent } from "orchestrator-types"
+import type { OrchestratorEvent, Provider } from "orchestrator-types"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { ChatColumn } from "./ChatColumn"
 
-function renderChat(props: { events?: OrchestratorEvent[]; replying?: boolean; readOnly?: boolean }) {
+function renderChat(props: { events?: OrchestratorEvent[]; replying?: boolean; readOnly?: boolean; providers?: Provider[] }) {
   return render(
     <ChatColumn
       events={props.events ?? []}
       busy={false}
       model={null}
-      providers={[]}
+      providers={props.providers ?? []}
       onSend={vi.fn()}
       onModelChange={vi.fn()}
       replying={props.replying}
@@ -30,6 +30,21 @@ beforeAll(() => {
 afterEach(cleanup)
 
 describe("ChatColumn", () => {
+  it("offers the chain entries that are switched on, by their key's name and model", () => {
+    renderChat({
+      providers: [
+        { name: "c_1", label: "Gemini free · gemini/gemini-2.5-flash", tier: "gemini", available: true },
+        { name: "c_2", label: "Groq · groq/llama-3.3-70b", tier: "groq", available: false },
+      ],
+    })
+
+    const options = screen.getAllByRole("option").map((o) => [(o as HTMLOptionElement).value, o.textContent])
+    expect(options).toEqual([
+      ["auto", "Auto"],
+      ["c_1", "Gemini free · gemini/gemini-2.5-flash"],
+    ])
+  })
+
   it("says the Orchestrator is replying and holds the input until it is done", () => {
     renderChat({ replying: true })
 

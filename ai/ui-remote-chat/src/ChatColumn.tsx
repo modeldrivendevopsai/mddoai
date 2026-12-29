@@ -139,7 +139,7 @@ export function ChatColumn({
             .filter((p) => p.available)
             .map((p) => (
               <option key={p.name} value={p.name}>
-                {p.name} ({p.tier})
+                {p.label}
               </option>
             ))}
         </select>

@@ -82,3 +82,17 @@ def list_providers() -> list[dict]:
     response = httpx.get(f"{AI_LAYER_URL}/providers", timeout=10.0)
     response.raise_for_status()
     return response.json()
+
+
+# Above the 30s one-token check ai-layer makes before it adds a chain entry.
+SETTINGS_TIMEOUT = 60.0
+
+
+def settings_request(method: str, path: str, body: dict | None = None) -> tuple[int, object]:
+    """Passes one keys-or-chain request through to ai-layer, for the Settings
+    screen (path like "keys", "chain/order", "chain/c_1a2b/test"). Unlike the
+    calls above, ai-layer's own error answers (404 unknown id, 422 a failed
+    check or a bad order) are returned, not raised: they are the answer the
+    screen shows. Only a failure to reach ai-layer at all raises."""
+    response = httpx.request(method, f"{AI_LAYER_URL}/{path}", json=body, timeout=SETTINGS_TIMEOUT)
+    return response.status_code, (response.json() if response.content else None)

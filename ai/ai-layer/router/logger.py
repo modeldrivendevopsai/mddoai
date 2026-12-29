@@ -6,11 +6,11 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def log_call(model: str, tier: str, usage) -> None:
+def log_call(model: str, provider: str, usage) -> None:
     print(json.dumps({
         "timestamp": _now(),
         "model": model,
-        "tier": tier,
+        "provider": provider,
         "input_tokens": getattr(usage, "prompt_tokens", 0),
         "output_tokens": getattr(usage, "completion_tokens", 0),
         "total_tokens": getattr(usage, "total_tokens", 0),

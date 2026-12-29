@@ -171,3 +171,14 @@ describe("which open session is highlighted", () => {
     expect(isOnScreen("Woodpecker CI")).toBe(false)
   })
 })
+
+describe("the sidebar's Settings link", () => {
+  it("links to Settings at the bottom, also when the panel is hidden", async () => {
+    renderSidebar()
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings")
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide panel" }))
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings")
+    await screen.findByTestId("shared-tab")
+  })
+})

@@ -88,3 +88,23 @@ def test_list_providers_proxies_ai_layers_real_providers_endpoint():
 
     mock_get.assert_called_once_with(f"{ai_layer_client.AI_LAYER_URL}/providers", timeout=10.0)
     assert result == payload
+
+
+def test_settings_request_returns_ai_layers_answer_including_errors():
+    mock_response = MagicMock(status_code=404, content=b'{"detail": "No key"}')
+    mock_response.json.return_value = {"detail": "No key"}
+
+    with patch.object(ai_layer_client, "httpx") as mock_httpx:
+        mock_httpx.request.return_value = mock_response
+        result = ai_layer_client.settings_request("PATCH", "keys/k_1", {"label": "x"})
+
+    mock_httpx.request.assert_called_once_with(
+        "PATCH", f"{ai_layer_client.AI_LAYER_URL}/keys/k_1", json={"label": "x"}, timeout=ai_layer_client.SETTINGS_TIMEOUT
+    )
+    assert result == (404, {"detail": "No key"})
+
+
+def test_settings_request_returns_none_for_an_empty_answer():
+    with patch.object(ai_layer_client, "httpx") as mock_httpx:
+        mock_httpx.request.return_value = MagicMock(status_code=204, content=b"")
+        assert ai_layer_client.settings_request("DELETE", "keys/k_1") == (204, None)

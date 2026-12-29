@@ -1,8 +1,9 @@
 import { useLayoutEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Tabs, Icon } from 'design-system';
 import { ROUTES } from '../config/routes.config';
 import { SIDEBAR_TABS } from '../config/sidebar.config';
+import { SETTINGS_COPY } from '../config/settings.config';
 import { SidebarActions } from './SidebarActions';
 import { PipelinesList } from './PipelinesList';
 import { SessionsList } from './SessionsList';
@@ -14,7 +15,8 @@ import './sidebar.css';
  * Sidebar — collapsible nav panel. The tab set comes from config. Each tab
  * type has its own list (see TabList), and the compiler requires one for every
  * tab type, so a new tab cannot be added without it. The active tab is shared
- * (see useSidebarTab), so the screens can follow it.
+ * (see useSidebarTab), so the screens can follow it. Settings sits at the
+ * bottom: it is rarely needed, so it stays out of the way.
  */
 interface SidebarProps {
   onAction?: (actionId: string) => void;
@@ -85,6 +87,16 @@ export function Sidebar({ onAction, onOpenPipeline, openPipelineId }: SidebarPro
           <TabList tab={activeTab} onOpenPipeline={onOpenPipeline} openPipelineId={openPipelineId} />
         </div>
       )}
+
+      <Link
+        to={ROUTES.settings}
+        className={`mdd-sidebar__settings ${pathname === ROUTES.settings ? 'is-active' : ''}`}
+        aria-label={collapsed ? SETTINGS_COPY.openSettings : undefined}
+        title={collapsed ? SETTINGS_COPY.openSettings : undefined}
+      >
+        <Icon name="Settings" size={16} />
+        {!collapsed && <span>{SETTINGS_COPY.openSettings}</span>}
+      </Link>
     </aside>
   );
 }
