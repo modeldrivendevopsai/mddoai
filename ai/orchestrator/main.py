@@ -94,6 +94,9 @@ class ReviewRequest(BaseModel):
 
 class RerunOverrides(BaseModel):
     seed_url: str | None = None
+    # Another uploaded PDF (the name /docs/pdf-uploads returned) in place of
+    # the run's documentation.
+    document_upload: str | None = None
     hint: str | None = None
     exclude_urls: list[str] | None = None
     max_pages: int | None = Field(default=None, ge=1)

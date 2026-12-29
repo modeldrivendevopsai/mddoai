@@ -74,6 +74,9 @@ _WRAPPED_HEADING_MAX_GAP_RATIO = 0.6
 # this share of the pages is a running header or footer (a title, a page number).
 _MARGIN_RATIO = 0.1
 _RUNNING_LINE_PAGE_RATIO = 0.5
+# A running header or footer sits at the same height on every page, give or take
+# this many points; a line of text that only happens to repeat does not.
+_RUNNING_LINE_POSITION_TOLERANCE = 3
 # Body text that starts like markdown (a heading, a quote, a rule, a fence) is
 # escaped, so it cannot change the document's structure.
 _MARKDOWN_START = re.compile(r"^(#|>|`{3}|~{3}|[-*_=]{3,}\s*$)")
@@ -116,7 +119,9 @@ def _is_monospace(fontname: str) -> bool:
 
 
 def _cell(text: str | None) -> str:
-    return " ".join((text or "").split()).replace("|", "\\|")
+    # A cell wraps a long path or name after a hyphen: rejoin those without a space.
+    text = re.sub(r"-\n(?=\S)", "-", text or "")
+    return " ".join(text.split()).replace("|", "\\|")
 
 
 def _markdown_table(rows: list[list[str | None]]) -> str:
@@ -196,18 +201,32 @@ def _lines(page, number: int) -> list[_Line]:
 
 def _without_running_lines(lines: list[_Line], page_count: int) -> list[_Line]:
     """The lines less running headers and footers: margin lines whose text, its
-    digits aside (page numbers), repeats on many pages."""
+    digits aside (page numbers), repeats at the same height on many pages. Code
+    is never one: a short line such as "paths:" can repeat in a margin."""
     if page_count < 2:
         return lines
 
-    def key(line: _Line) -> str:
+    def candidate(line: _Line) -> bool:
+        return line["margin"] and not line["table"] and not line["monospace"]
+
+    def text(line: _Line) -> str:
         return re.sub(r"\d+", "#", line["text"])
 
-    pages_with = Counter()
-    for text, page in {(key(l), l["page"]) for l in lines if l["margin"] and not l["table"]}:
-        pages_with[text] += 1
-    running = {text for text, count in pages_with.items() if count >= max(2, page_count * _RUNNING_LINE_PAGE_RATIO)}
-    return [l for l in lines if l["table"] or not (l["margin"] and key(l) in running)]
+    same_text: dict[str, list[_Line]] = {}
+    for line in lines:
+        if candidate(line):
+            same_text.setdefault(text(line), []).append(line)
+    needed = max(2, page_count * _RUNNING_LINE_PAGE_RATIO)
+
+    def running(line: _Line) -> bool:
+        pages = {
+            other["page"]
+            for other in same_text[text(line)]
+            if abs(other["top"] - line["top"]) <= _RUNNING_LINE_POSITION_TOLERANCE
+        }
+        return len(pages) >= needed
+
+    return [l for l in lines if not (candidate(l) and running(l))]
 
 
 def _body_size(lines: list[_Line]) -> float:
@@ -284,7 +303,14 @@ def _to_markdown(lines: list[_Line]) -> str:
     while i < len(lines):
         line = lines[i]
         if line["table"]:
-            blocks.append(line["table"])
+            # A table that runs onto the next page, its header row repeated
+            # there, is one table.
+            previous = blocks[-1].split("\n") if blocks else []
+            rows = line["table"].split("\n")
+            if lines[i - 1]["table"] and lines[i - 1]["page"] < line["page"] and previous[:2] == rows[:2]:
+                blocks[-1] += "\n" + "\n".join(rows[2:])
+            else:
+                blocks.append(line["table"])
             i += 1
         elif line["monospace"]:
             end = i

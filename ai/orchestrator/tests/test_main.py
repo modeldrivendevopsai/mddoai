@@ -1207,3 +1207,11 @@ def test_start_endpoint_forwards_document_upload_in_docs_options():
     with patch.object(cicd_platform_builder_client, "start_pipeline", return_value={"status": "started"}) as start:
         client.post("/start", json={"platform_description": "TeamCity", "seed_url": "", "document_upload": "abc-manual.md"})
     assert start.call_args.args[3] == {"document_upload": "abc-manual.md"}
+
+
+def test_rerun_endpoint_forwards_another_uploaded_pdf_for_the_docs_stage():
+    from clients import cicd_platform_builder_client
+
+    with patch.object(cicd_platform_builder_client, "rerun_stage", return_value={"status": "started"}) as rerun:
+        client.post("/rerun/docs", json={"overrides": {"document_upload": "def-variables.md"}})
+    rerun.assert_called_once_with("docs", {"document_upload": "def-variables.md"})

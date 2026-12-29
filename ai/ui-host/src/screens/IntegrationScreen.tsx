@@ -264,7 +264,8 @@ export default function IntegrationScreen({ onBack }: IntegrationScreenProps) {
           events={events}
           runId={viewedRunId}
           onApprove={() => approve(currentStage)}
-          onRetry={(correction) => retry(currentStage, correction)}
+          onRetry={(correction, overrides) => retry(currentStage, correction, overrides)}
+          onUploadPdf={orchestratorService.uploadDocumentationPdf}
           // Only the generation stage's own panel today: forking is how it
           // recovers from a real execution failure that actually traces
           // back to an earlier stage's output.

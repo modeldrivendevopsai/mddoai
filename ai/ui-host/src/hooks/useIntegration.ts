@@ -18,7 +18,7 @@ import {
 } from "@/services/orchestrator.service"
 import type { DocsOptions } from "orchestrator-types"
 import { PIPELINE_EVENT_TYPES } from "orchestrator-types"
-import type { OrchestratorEvent, Provider, StageDetail, StageId } from "orchestrator-types"
+import type { OrchestratorEvent, Provider, RerunOverrides, StageDetail, StageId } from "orchestrator-types"
 
 // Real backend error messages (see orchestrator.service's errorFor())
 // are actually useful, e.g. "'psm' is not the current pending stage" or a
@@ -259,13 +259,13 @@ export function useIntegration(runId?: string) {
   // rerun anything), then the rerun folds it in automatically, since
   // run_stage() always reads the live constraints, not a snapshot.
   const retry = useCallback(
-    async (stageId: StageId, correction?: string) => {
+    async (stageId: StageId, correction?: string, overrides?: RerunOverrides) => {
       setError(null)
       try {
         if (correction) {
           await reviewStage(stageId, false, correction)
         }
-        await rerunStage(stageId)
+        await rerunStage(stageId, overrides)
         await fetchIncremental()
       } catch (err) {
         setError(messageFor(err, "Could not start a new draft."))

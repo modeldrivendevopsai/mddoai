@@ -73,9 +73,12 @@ class RerunOverrides(BaseModel):
     output against it (without one, against the best one found for the
     platform), and docs adds it to the documentation only when `schema_in_docs`
     is true, cut down to fit when it is too long. `crawl` false makes that
-    schema the whole documentation, with no crawl."""
+    schema the whole documentation, with no crawl. `document_upload` replaces
+    the documentation with another uploaded PDF (the name /docs/pdf-uploads
+    returned), before docs is approved."""
 
     seed_url: str | None = None
+    document_upload: str | None = None
     hint: str | None = None
     exclude_urls: list[str] | None = None
     max_pages: int | None = Field(default=None, ge=1)

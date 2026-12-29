@@ -38,6 +38,11 @@ function zoneStyle(active: boolean, disabled: boolean): React.CSSProperties {
   }
 }
 
+// A PDF already kept: one just uploaded knows its page counts, one a run was
+// started with is known only by name.
+export type KeptDocument = Pick<UploadedDocument, "document_upload" | "filename"> &
+  Partial<Pick<UploadedDocument, "page_count" | "total_pages">>
+
 function isPdf(file: File): boolean {
   return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
 }
@@ -48,9 +53,9 @@ export function PdfDropField({
   onChange,
   disabled = false,
 }: {
-  document: UploadedDocument | null
+  document: KeptDocument | null
   onUpload: (file: File) => Promise<UploadedDocument>
-  onChange: (document: UploadedDocument | null) => void
+  onChange: (document: KeptDocument | null) => void
   disabled?: boolean
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -76,13 +81,14 @@ export function PdfDropField({
     <div>
       <span style={labelStyle}>Upload documentation</span>
       {document ? (
-        <div style={{ ...zoneStyle(false, false), justifyContent: "space-between", borderStyle: "solid" }}>
+        <div style={{ ...zoneStyle(false, disabled), justifyContent: "space-between", borderStyle: "solid" }}>
           <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, ...textStyle }}>
             <Icon name="FileText" size={16} style={{ flexShrink: 0, color: "var(--brand)" }} />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {document.filename}
             </span>
-            {document.page_count < document.total_pages ? (
+            {document.page_count === undefined || document.total_pages === undefined ? null : document.page_count <
+              document.total_pages ? (
               <span style={{ color: "var(--warning-700)", flexShrink: 0 }}>
                 {document.page_count} of {document.total_pages} pages read
               </span>
@@ -96,6 +102,7 @@ export function PdfDropField({
             type="button"
             aria-label={`Remove ${document.filename}`}
             title="Remove"
+            disabled={disabled}
             onClick={() => onChange(null)}
             style={{
               display: "flex",
@@ -103,7 +110,8 @@ export function PdfDropField({
               border: "none",
               background: "transparent",
               color: "var(--text-muted)",
-              cursor: "pointer",
+              cursor: disabled ? "default" : "pointer",
+              opacity: disabled ? 0.5 : 1,
             }}
           >
             <Icon name="X" size={16} />

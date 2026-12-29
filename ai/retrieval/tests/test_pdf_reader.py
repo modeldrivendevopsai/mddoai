@@ -10,10 +10,12 @@ Tests verify:
   6. A run of monospace lines becomes one fenced code block whose indentation
      comes from where each line starts, even with no spaces written in the PDF
      (the YAML case from the review of the first version).
-  7. A table with borders becomes a markdown table, each row's cells together.
+  7. A table with borders becomes a markdown table, each row's cells together,
+     and one that runs onto the next page, its header repeated, stays one table.
   8. Backslashes in code are kept as written.
   9. A header or footer repeated on every page (a title, a page number) is left
-     out, so it does not become a heading on every page.
+     out, so it does not become a heading on every page; a line of code that
+     only happens to repeat in the margins is kept.
  10. Two separate headings of one size, one under the other, stay two headings.
  11. A bold label run into the text ("Example") is not a heading.
  12. Body text that starts like markdown ("# ...") is escaped, so it cannot
@@ -119,6 +121,23 @@ def test_a_bordered_table_becomes_a_markdown_table():
     assert markdown.index(LINE_ONE) < markdown.index("| Variable")
 
 
+def _bordered_table(rows, tops, columns=(72, 250, 540)):
+    lines = [(BODY, 9, x + 4, top + 14, cell) for top, row in zip(tops, rows) for x, cell in zip(columns, row)]
+    rules = [(columns[0], top, columns[-1], top) for top in tops]
+    rules += [(x, tops[0], x, tops[-1]) for x in columns]
+    return lines, rules
+
+
+def test_a_table_that_runs_onto_the_next_page_stays_one_table():
+    header = ("Runner executor", "Default path of the cache")
+    first, first_rules = _bordered_table([header, ("Shell", "Locally, in the home directory.")], [100, 120, 140])
+    second, second_rules = _bordered_table([header, ("Docker", "Locally, in Docker volumes.")], [100, 120, 140])
+    markdown = _markdown([[(BODY, 11, 72, 60, LINE_ONE)] + first, second + [(BODY, 11, 72, 200, LINE_TWO)]],
+                         [first_rules, second_rules])
+    assert markdown.count("| Runner executor |") == 1
+    assert "| Shell | Locally, in the home directory. |\n| Docker | Locally, in Docker volumes. |" in markdown
+
+
 def test_keeps_backslashes_as_written():
     line = r"script: echo a\nb, a Windows path C:\new\tools"
     markdown = _markdown([[(BODY, 11, 72, 60, LINE_ONE), (MONO, MONO_SIZE, 72, 90, line)]])
@@ -130,7 +149,8 @@ def test_leaves_out_a_header_and_footer_repeated_on_every_page():
         [
             (BOLD, 9, 72, 30, "GitLab Docs"),
             (BODY, 11, 72, 144, text),
-            (BODY, 9, 300, 770, f"Page {number}"),
+            # A footer's height can differ by a fraction of a point between pages.
+            (BODY, 9, 300, 769.0 + 0.6 * number, f"Page {number}"),
         ]
         for number, text in enumerate([LINE_ONE, LINE_TWO, LINE_ONE], start=1)
     ]
@@ -138,6 +158,17 @@ def test_leaves_out_a_header_and_footer_repeated_on_every_page():
     assert "GitLab Docs" not in markdown
     assert "Page" not in markdown
     assert markdown.count(LINE_ONE) == 2 and LINE_TWO in markdown
+
+
+def test_keeps_a_code_line_that_happens_to_repeat_in_the_margins():
+    # "paths:" falls at the foot of one page and the top of the next ones, as in
+    # GitLab's caching page: it is YAML, not a footer.
+    pages = [
+        [(BODY, 11, 72, 144, LINE_ONE), (MONO, MONO_SIZE, 72, 740, "cache:"), (MONO, MONO_SIZE, 84, 754, "paths:")],
+        [(MONO, MONO_SIZE, 84, 40, "paths:"), (MONO, MONO_SIZE, 96, 54, "- vendor/ruby"), (BODY, 11, 72, 144, LINE_TWO)],
+        [(MONO, MONO_SIZE, 84, 60, "paths:"), (MONO, MONO_SIZE, 96, 74, "- .yarn-cache/"), (BODY, 11, 72, 144, LINE_ONE)],
+    ]
+    assert _markdown(pages).count("paths:") == 3
 
 
 def test_two_headings_of_one_size_apart_stay_two_headings():

@@ -12,6 +12,8 @@ Tests verify:
   5. docs_stage() fails with a clear reason when the upload is no longer kept.
   6. Mock names the uploaded file, not an empty URL.
   7. A refusal from retrieval (4xx) propagates, and nothing is kept.
+  8. A rerun reads the same PDF again; a rerun with a URL crawls it instead, and
+     one with another uploaded PDF reads that PDF, even in a run that crawled a URL.
 """
 from unittest.mock import MagicMock, patch
 
@@ -148,3 +150,33 @@ def test_a_rerun_with_a_url_crawls_it_instead_of_the_pdf():
     assert mock_httpx.post.call_args.kwargs["json"]["url"] == "https://example.com/docs"
     assert run.last_output.startswith("Fetched 1 page(s) from https://example.com/docs")
     assert "document_upload" not in run.last_context
+
+
+def test_a_rerun_with_another_pdf_reads_that_one():
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        run = _run_started_from_a_pdf(mock_httpx)
+        mock_httpx.post.return_value = _retrieval_returns("## Variables\n\nCI_COMMIT_SHA: the commit.")
+        replacement = uploads.save_pdf("variables.pdf", b"%PDF-")
+        run.rerun({"document_upload": replacement["document_upload"]})
+        run._last_thread.join(timeout=5)
+
+    assert run.last_output.startswith("Read the uploaded PDF variables.pdf.")
+    assert "CI_COMMIT_SHA" in run.last_output
+
+
+def test_a_rerun_with_another_pdf_replaces_a_crawled_url():
+    from cicd_platform_builder import pipeline
+    from helpers import _fake_fetch_response
+
+    with patch.object(retrieval_client, "httpx") as mock_httpx:
+        mock_httpx.post.return_value = _fake_fetch_response(confidence=0.75)
+        run = pipeline.IntegrationRun()
+        run.run_stage({"platform_description": "TeamCity", "seed_url": "https://example.com/docs"})
+        mock_httpx.post.return_value = _retrieval_returns()
+        saved = uploads.save_pdf("manual.pdf", b"%PDF-")
+        mock_httpx.post.reset_mock()
+        run.rerun({"document_upload": saved["document_upload"]})
+        run._last_thread.join(timeout=5)
+
+    mock_httpx.post.assert_not_called()
+    assert run.last_output.startswith("Read the uploaded PDF manual.pdf.")

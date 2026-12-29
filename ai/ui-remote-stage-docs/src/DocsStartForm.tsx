@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Button } from "design-system"
 import { CheckboxField, SelectField, TextField, NumberField, TextAreaField } from "./FormField"
-import { PdfDropField } from "./PdfDropField"
+import { PdfDropField, type KeptDocument } from "./PdfDropField"
 import { SchemaPicker } from "./SchemaPicker"
 import { isWebAddress } from "./webAddress"
 import type { DocsOptions, SchemaCandidate, UploadedDocument } from "orchestrator-types"
@@ -57,7 +57,7 @@ export function DocsStartForm({ onStart, onFindSchema, onUploadPdf }: DocsStartF
   const [platformName, setPlatformName] = useState("")
   const [documentationUrl, setDocumentationUrl] = useState("")
   // A run reads either a URL or an uploaded PDF: filling one disables the other.
-  const [document, setDocument] = useState<UploadedDocument | null>(null)
+  const [document, setDocument] = useState<KeptDocument | null>(null)
   const [maxPages, setMaxPages] = useState("")
   const [maxDepth, setMaxDepth] = useState("")
   const [hint, setHint] = useState("")
